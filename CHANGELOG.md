@@ -3,6 +3,19 @@
 All notable changes to this project will be documented in this file.
 Format based on [Keep a Changelog](https://keepachangelog.com).
 
+## [v1.4.0] - 2026-12-06
+### 🚀 Features & Enhancements
+- install the plugin-enabled archive by default ([70ed754](https://github.com/cutver/setup/commit/70ed7547d95449e2724dd1b9324788eae51b5acd)) by @Row0902
+
+### 🛠️ Maintenance & Dependencies
+- **release**: declare compatibility for 1.4.0 ([e29a758](https://github.com/cutver/setup/commit/e29a7580b479c96b17a8650b881d7b6663c06e1a)) by @Row0902
+
+### 👥 Contributors
+- @Row0902
+
+
+---
+**Full Changelog**: https://github.com/cutver/setup/compare/v1.3.0...v1.4.0 • *CI Build #14*
 ## [v1.3.0] - 2026-11-26
 ### 🚀 Features & Enhancements
 - install musl builds when the runner is musl-linked in [#9](https://github.com/cutver/setup/pull/9) ([66ba3e0](https://github.com/cutver/setup/commit/66ba3e0ef5b1ea5476e7ba0255f1fee93000ccfd)) by @Row0902

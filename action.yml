@@ -20,7 +20,7 @@ inputs:
     required: false
     default: "true"
   plugins:
-    description: 'Install the plugin-enabled archive (cutver-plugins-*). Releases cut by Cutver 0.24.0 and later publish only that archive, so this is the default; set "false" only to install the lean variant of an older release'
+    description: 'Install the plugin-enabled archive (cutver-plugins-*). Releases cut by Cutver 1.0.0 and later publish only that archive, so this is the default; set "false" only to install the lean variant of an older release'
     required: false
     default: "true"
   libc:

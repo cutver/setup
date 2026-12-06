@@ -12,7 +12,7 @@ async function run(): Promise<void> {
         const verifyChecksum = core.getBooleanInput('verify-checksum');
 
         if (!plugins) {
-            core.warning('plugins=false pide el archivo lean (cutver-<version>-<slug>), que los releases cortados por cutver 0.24.0 o posterior ya no publican. Dejalo solo junto a una versión anterior fijada en `version`.');
+            core.warning('plugins=false pide el archivo lean (cutver-<version>-<slug>), que los releases cortados por cutver 1.0.0 o posterior ya no publican. Dejalo solo junto a una versión anterior fijada en `version`.');
         }
 
         const strategy = await PlatformFactory.create(libc);

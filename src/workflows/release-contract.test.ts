@@ -176,7 +176,7 @@ describe('cutver.toml declara lo que el workflow asume', () => {
         );
         assert.match(
             plugins,
-            /0\.24\.0/,
+            /1\.0\.0/,
             'el input tiene que decir desde qué versión el archivo lean dejó de publicarse, o el que lo apague no sabe por qué falla'
         );
     });

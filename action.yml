@@ -20,9 +20,9 @@ inputs:
     required: false
     default: "true"
   plugins:
-    description: 'Whether to install the plugin-enabled Cutver binary variant (cutver-plugins-*)'
+    description: 'Install the plugin-enabled archive (cutver-plugins-*). Releases cut by Cutver 0.24.0 and later publish only that archive, so this is the default; set "false" only to install the lean variant of an older release'
     required: false
-    default: "false"
+    default: "true"
   libc:
     description: 'Linux libc family of the runner, which selects the archive: "auto" reads it from the running process, "gnu" and "musl" force it. Ignored outside Linux runners'
     required: false

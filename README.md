@@ -70,16 +70,19 @@ When resolving `"latest"`, GitHub API rate limits apply to unauthenticated reque
     github-token: ${{ secrets.GITHUB_TOKEN }}
 ```
 
-### Enabling Plugin Support (`cutver-plugins-*`)
+### The plugin-enabled build is the default
 
-To install the WebAssembly and plugin-capable binary variant of Cutver:
+`cutver/setup` installs `cutver-plugins-<version>-<slug>`, the archive that links the WebAssembly
+runtime, so `cutver plugin add/remove/list` work after the step. No input is needed:
 
 ```yaml
-- name: Setup Cutver CLI with plugins
+- name: Setup Cutver CLI
   uses: cutver/setup@v1
-  with:
-    plugins: "true"
 ```
+
+Releases cut by Cutver 0.24.0 and later publish only that archive. `plugins: "false"` still selects the
+lean `cutver-<version>-<slug>` archive of an **older** release — pin it with `version` — and fails on a
+newer one, because the file is not there.
 
 ### Alpine and musl runners
 
@@ -143,7 +146,7 @@ run that has verification enabled. Use `cache: "false"` when you need a fresh, v
 | `version` | Target SemVer version of Cutver to install (e.g. `"0.5.1"` or `"latest"`). Leading `'v'` is automatically stripped. | No | `"latest"` |
 | `github-token` | GitHub token used to authenticate GitHub API requests when resolving the latest release. | No | `${{ github.token }}` |
 | `cache` | Whether to use the runner tool-cache. Set to `false` to bypass local cache and force fresh download. | No | `"true"` |
-| `plugins` | Whether to install the plugin-enabled Cutver binary variant (`cutver-plugins-*`). Set to `"true"` when using WebAssembly plugins. | No | `"false"` |
+| `plugins` | Install the plugin-enabled archive (`cutver-plugins-*`). Releases cut by Cutver 0.24.0 and later publish only that archive, so it is the default; `"false"` installs the lean variant of an older release. | No | `"true"` |
 | `libc` | Linux libc family used to pick the archive: `"auto"` reads it from the running process, `"gnu"` or `"musl"` force it. Ignored outside Linux runners. | No | `"auto"` |
 | `verify-checksum` | Verify the downloaded archive against the release `SHA256SUMS` before extracting it. The step fails if the digest does not match, or if the release publishes no `SHA256SUMS` or no entry for the downloaded asset. Set to `"false"` only for releases published before `SHA256SUMS` existed. | No | `"true"` |
 

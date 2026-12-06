@@ -165,4 +165,19 @@ describe('cutver.toml declara lo que el workflow asume', () => {
         assert.match(cutverConfig(), /glob = "dist\/index\.js"\s*\nat_least = 1/);
         assert.ok(existsSync(join(ROOT, 'dist/index.js')), 'dist/index.js tiene que estar commiteado');
     });
+
+    it('instala el archivo de plugins por defecto, porque es el único que el release publica', () => {
+        const plugins = blockOf(read('action.yml'), '  plugins:', /^  \S/m);
+
+        assert.match(
+            plugins,
+            /default: "true"/,
+            'el release ya no publica el archivo lean: `plugins` tiene que ser el default, no una opción'
+        );
+        assert.match(
+            plugins,
+            /0\.24\.0/,
+            'el input tiene que decir desde qué versión el archivo lean dejó de publicarse, o el que lo apague no sabe por qué falla'
+        );
+    });
 });

@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 Format based on [Keep a Changelog](https://keepachangelog.com).
 
+## [v1.4.1] - 2026-12-06
+### 🐛 Bug Fixes
+- the input description named a version that never ships ([6ffeadb](https://github.com/cutver/setup/commit/6ffeadbad08ff45417370b9e484af85ab5d525be)) by @Row0902
+
+### 👥 Contributors
+- @Row0902
+
+
+---
+**Full Changelog**: https://github.com/cutver/setup/compare/v1.4.0...v1.4.1 • *CI Build #15*
 ## [v1.4.0] - 2026-12-06
 ### 🚀 Features & Enhancements
 - install the plugin-enabled archive by default ([70ed754](https://github.com/cutver/setup/commit/70ed7547d95449e2724dd1b9324788eae51b5acd)) by @Row0902

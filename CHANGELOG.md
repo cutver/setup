@@ -3,6 +3,19 @@
 All notable changes to this project will be documented in this file.
 Format based on [Keep a Changelog](https://keepachangelog.com).
 
+## [v1.4.2] - 2026-12-17
+### 📚 Documentation
+- **setup**: align README facade, cutver.toml, and release workflow with Cutver 2.2 ([325c2b5](https://github.com/cutver/setup/commit/325c2b55da780ec70d47c6b9c361f50610b23370)) by @Row0902
+
+### 🛠️ Maintenance & Dependencies
+- **release-pr**: enable rolling Release PR workflow via cutver/release-pr@v1 ([6d9c02b](https://github.com/cutver/setup/commit/6d9c02ba1edc1610a4222e9cea8ca82ac92a925f)) by @Row0902
+
+### 👥 Contributors
+- @Row0902
+
+
+---
+**Full Changelog**: https://github.com/cutver/setup/compare/v1.4.1...v1.4.2 • *CI Build #1*
 ## [v1.4.1] - 2026-12-06
 ### 🐛 Bug Fixes
 - the input description named a version that never ships ([6ffeadb](https://github.com/cutver/setup/commit/6ffeadbad08ff45417370b9e484af85ab5d525be)) by @Row0902

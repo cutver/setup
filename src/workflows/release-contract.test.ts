@@ -51,7 +51,7 @@ describe('el release lo corta cutver, no la action deprecada', () => {
         const workflow = releaseWorkflow();
         const step = blockOf(workflow, 'name: Promote the release', /\n      - /);
 
-        const publish = positionOf(workflow, 'cutver publish --tag');
+        const publish = positionOf(workflow, 'cutver release publish --tag');
         const promote = positionOf(workflow, 'gh release edit');
         const guard = step.indexOf('gh release view "$TAG" --json isDraft');
         const edit = step.indexOf('gh release edit "$TAG"');
@@ -70,9 +70,9 @@ describe('las dos fases corren en orden sobre un CLI con plugins', () => {
         const install = positionOf(workflow, 'uses: ./');
         const restore = positionOf(workflow, 'cutver plugin restore');
         const doctor = positionOf(workflow, 'cutver doctor --check-changelog');
-        const bump = positionOf(workflow, 'cutver bump "$BUMP"');
+        const bump = positionOf(workflow, 'cutver release bump "$BUMP"');
         const render = positionOf(workflow, 'cutver changelog latest --template');
-        const publish = positionOf(workflow, 'cutver publish --tag');
+        const publish = positionOf(workflow, 'cutver release publish --tag');
 
         assert.match(workflow.slice(install, restore), /plugins: "true"/);
         assert.ok(install < restore, 'el CLI tiene que instalarse antes de restaurar plugins');
@@ -104,7 +104,7 @@ describe('las dos fases corren en orden sobre un CLI con plugins', () => {
         // instala es 0.21.0: un input `channel` fallaría en cada uso, así que no se ofrece.
         assert.doesNotMatch(workflow, /\n      channel:/);
         assert.doesNotMatch(step, /--channel/);
-        assert.match(step, /cutver bump "\$BUMP" --defer-publish/);
+        assert.match(step, /cutver release bump "\$BUMP"/);
     });
 
     it('ofrece una ruta de recuperación que no vuelve a bumpear', () => {
@@ -146,11 +146,12 @@ describe('el gate de CI puede correr', () => {
 });
 
 describe('cutver.toml declara lo que el workflow asume', () => {
-    it('mantiene los guardas de rama y de árbol limpio', () => {
+    it('mantiene los guardas de rama y de árbol limpio, sin la tabla [project] eliminada en 1.0', () => {
         const config = cutverConfig();
 
         assert.match(config, /require_clean_tree = true/);
         assert.match(config, /require_branch = "main"/);
+        assert.doesNotMatch(config, /^\[project\]/m);
     });
 
     it('declara el plugin que crea el release como draft, con sus grants', () => {
@@ -179,5 +180,25 @@ describe('cutver.toml declara lo que el workflow asume', () => {
             /1\.0\.0/,
             'el input tiene que decir desde qué versión el archivo lean dejó de publicarse, o el que lo apague no sabe por qué falla'
         );
+    });
+
+    it('mantiene README y docs bajo 200 líneas, con links válidos y paridad con action.yml', () => {
+        const docs = ['README.md', 'docs/usage.md', 'docs/reference.md', 'docs/workflows.md'];
+        for (const rel of docs) {
+            const text = read(rel).replace(/\r\n/g, '\n');
+            const lines = text.trimEnd().split('\n').length;
+            assert.ok(lines <= 200, `${rel} tiene ${lines} líneas (techo 200)`);
+            for (const match of text.matchAll(/\]\(([^)]+)\)/g)) {
+                const target = (match[1] ?? '').trim();
+                if (!target || /^(https?:|#|mailto:)/.test(target)) continue;
+                const relTarget = target.split('#')[0] ?? '';
+                const baseDir = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '';
+                assert.ok(existsSync(join(ROOT, baseDir, relTarget)), `${rel} -> ${target} no existe`);
+            }
+        }
+        const reference = read('docs/reference.md');
+        for (const key of ['version', 'github-token', 'cache', 'plugins', 'libc', 'verify-checksum', 'installed-version']) {
+            assert.ok(reference.includes(`\`${key}\``), `falta \`${key}\` en docs/reference.md`);
+        }
     });
 });

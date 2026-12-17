@@ -13,6 +13,11 @@ on:
           - patch
           - minor
           - major
+      dry_run:
+        description: "Simulate release without committing, pushing, or tagging"
+        required: false
+        default: false
+        type: boolean
       resume-tag:
         description: "Tag of a release whose publish failed. Give it together with resume-commit to finish that release instead of cutting a new version"
         required: false
@@ -115,6 +120,7 @@ jobs:
         id: cutver
         env:
           BUMP: ${{ inputs.bump }}
+          DRY_RUN: ${{ inputs.dry_run }}
           GITHUB_TOKEN: ${{ steps.bot-token.outputs.token }}
           RESUME_TAG: ${{ inputs.resume-tag }}
           RESUME_COMMIT: ${{ inputs.resume-commit }}
@@ -131,44 +137,46 @@ jobs:
             echo "commit=$RESUME_COMMIT" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          cutver bump "$BUMP" --defer-publish
+          args=(--defer-publish)
+          if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
+          cutver release bump "$BUMP" "${args[@]}"
 
       # A missing output is not the same as `released=false`: the first would silently skip
       # every publishing step below and leave the release deferred with no record. The
       # step output file is per-step, so the guard reads the output, not `$GITHUB_OUTPUT`.
       - name: Require the bump outputs
-        if: steps.cutver.outputs.released == ''
+        if: inputs.dry_run != true && steps.cutver.outputs.released == ''
         run: |
-          echo "::error::cutver bump wrote no released output; the release was not recorded and nothing was published."
+          echo "::error::cutver release bump wrote no released output; the release was not recorded and nothing was published."
           exit 1
 
       # The notes are written to $RUNNER_TEMP because `require_clean_tree` is on: a file
-      # inside the workspace would dirty the tree and `cutver publish` would refuse.
+      # inside the workspace would dirty the tree and `cutver release publish` would refuse.
       - name: Render release notes
-        if: steps.cutver.outputs.released == 'true'
+        if: inputs.dry_run != true && steps.cutver.outputs.released == 'true'
         run: |
           cutver changelog latest --template .github/templates/cutver/RELEASE.md > "$RUNNER_TEMP/RELEASE_NOTES.md"
           if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/RELEASE_NOTES.md"; then
-            echo "::error::The rendered release notes are empty; cutver publish refuses an empty notes stream."
+            echo "::error::The rendered release notes are empty; cutver release publish refuses an empty notes stream."
             exit 1
           fi
 
       # `--defer-publish` pushed the release commit already, so a failure from here leaves
       # that commit untagged. Rerun this workflow with `resume-tag` and `resume-commit` from
-      # the failed run to come back here without bumping; `cutver publish` then refuses any
-      # tag that already exists, so this step is safe to repeat.
+      # the failed run to come back here without bumping; `cutver release publish` then refuses
+      # any tag that already exists, so this step is safe to repeat.
       - name: Publish the release
-        if: steps.cutver.outputs.released == 'true'
+        if: inputs.dry_run != true && steps.cutver.outputs.released == 'true'
         env:
           GITHUB_TOKEN: ${{ steps.bot-token.outputs.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
-          cat "$RUNNER_TEMP/RELEASE_NOTES.md" | cutver publish --tag "${{ steps.cutver.outputs.tag }}" --commit "${{ steps.cutver.outputs.commit }}" --notes-file -
+          cat "$RUNNER_TEMP/RELEASE_NOTES.md" | cutver release publish --tag "${{ steps.cutver.outputs.tag }}" --commit "${{ steps.cutver.outputs.commit }}" --notes-file -
 
       # `[plugins.github-publish.config] draft = true` is what stops an asset-less public
       # release, so the draft is promoted only after `publish` succeeded.
       - name: Promote the release
-        if: steps.cutver.outputs.released == 'true'
+        if: inputs.dry_run != true && steps.cutver.outputs.released == 'true'
         env:
           TAG: ${{ steps.cutver.outputs.tag }}
           GH_TOKEN: ${{ steps.bot-token.outputs.token }}

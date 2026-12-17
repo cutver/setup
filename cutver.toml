@@ -20,7 +20,7 @@ template_file = ".github/templates/cutver/RELEASE.md"
 [git]
 tag_prefix = "v"
 require_clean_tree = true
-commit_message = "chore(release): v{{ version }} [skip ci]"
+commit_message = "chore(release): v{{ version }}"
 require_branch = "main"
 floating_major_tag = true
 

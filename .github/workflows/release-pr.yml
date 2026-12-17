@@ -1,0 +1,78 @@
+name: Release PR
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: cutver-release-pr
+  cancel-in-progress: false
+
+jobs:
+  release-pr:
+    name: Release PR (Phase A / Phase B)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Mint Cutver bot token
+        id: bot-token
+        if: env.CUTVER_APP_ID != '' && env.CUTVER_APP_PRIVATE_KEY != ''
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ secrets.CUTVER_APP_ID }}
+          private-key: ${{ secrets.CUTVER_APP_PRIVATE_KEY }}
+        env:
+          CUTVER_APP_ID: ${{ secrets.CUTVER_APP_ID }}
+          CUTVER_APP_PRIVATE_KEY: ${{ secrets.CUTVER_APP_PRIVATE_KEY }}
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ steps.bot-token.outputs.token || github.token }}
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Cutver CLI (with plugins)
+        uses: cutver/setup@v1
+        with:
+          github-token: ${{ steps.bot-token.outputs.token || github.token }}
+          plugins: "true"
+
+      - name: Restore declared Cutver plugins
+        env:
+          GITHUB_TOKEN: ${{ steps.bot-token.outputs.token || github.token }}
+        run: cutver plugin restore
+
+      - name: Drive rolling Release PR or publish on merge
+        id: release-pr
+        uses: cutver/release-pr@v1
+        with:
+          token: ${{ steps.bot-token.outputs.token || secrets.GITHUB_TOKEN }}
+        env:
+          GITHUB_TOKEN: ${{ steps.bot-token.outputs.token || secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+
+      - name: Promote published draft release
+        if: steps.release-pr.outputs.released == 'true'
+        env:
+          GH_TOKEN: ${{ steps.bot-token.outputs.token || secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.release-pr.outputs.tag }}
+        run: |
+          if gh release view "$TAG" --json isDraft --jq '.isDraft' | grep -q true; then
+            gh release edit "$TAG" --draft=false --latest=true
+          fi

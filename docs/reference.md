@@ -14,6 +14,7 @@ Complete reference for every input and output declared in [`action.yml`](../acti
 | `plugins` | `"true"` | Install the plugin-enabled archive (`cutver-plugins-*`). Releases from Cutver `1.0.0` onward publish only that archive; set `"false"` only for older pinned lean releases. |
 | `libc` | `"auto"` | Linux libc family selector (`"auto"` inspects the running process; `"gnu"` or `"musl"` force it). Ignored outside Linux. |
 | `verify-checksum` | `"true"` | Verify the downloaded archive against the release `SHA256SUMS` before extracting; fails closed on mismatch or missing file. |
+| `restore-plugins` | `"false"` | Run `cutver plugin restore` after adding the binaries to `PATH`, forwarding a non-empty `github-token` as `GITHUB_TOKEN`. |
 
 ---
 
@@ -22,6 +23,8 @@ Complete reference for every input and output declared in [`action.yml`](../acti
 | Output | Example | Description |
 | :--- | :--- | :--- |
 | `installed-version` | `2.2.0` | Exact SemVer version of Cutver installed on the runner. |
+| `cutver-path` | `/opt/hostedtoolcache/cutver-plugins/2.2.0/x64/cutver` | Absolute path to the installed `cutver` executable. |
+| `cutver-mcp-path` | `/opt/hostedtoolcache/cutver-plugins/2.2.0/x64/cutver-mcp` | Absolute path to the installed `cutver-mcp` executable, or an empty string when absent on older releases. |
 
 ---
 

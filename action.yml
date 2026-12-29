@@ -31,10 +31,18 @@ inputs:
     description: 'Download the release SHA256SUMS and verify the archive digest before extracting it. Set to false only for releases published before SHA256SUMS existed; with verification disabled the archive is never verified'
     required: false
     default: "true"
+  restore-plugins:
+    description: 'When "true", run `cutver plugin restore` after adding the binaries to PATH, forwarding github-token as GITHUB_TOKEN when present'
+    required: false
+    default: "false"
 
 outputs:
   installed-version:
     description: "The exact version of cutver that was installed"
+  cutver-path:
+    description: "Absolute path to the installed cutver executable"
+  cutver-mcp-path:
+    description: "Absolute path to the installed cutver-mcp executable, or an empty string when absent on older releases"
 
 runs:
   using: "node24"

@@ -53,6 +53,23 @@ sibling `cutver-mcp` stdio server.
 Set `plugins: "false"` only when installing a historical pre-1.0 lean release (`cutver-<version>-<slug>`)
 pinned explicitly via `version`.
 
+`cutver/setup` exports `cutver-path` and `cutver-mcp-path` (empty string when the release does not
+include `cutver-mcp`) so downstream steps can invoke either binary explicitly.
+
+### Restoring Configured Plugins
+
+Set `restore-plugins: "true"` to run `cutver plugin restore` automatically after the binaries are added
+to `PATH`. When `github-token` is non-empty, it is forwarded as `GITHUB_TOKEN` without mutating the
+action process environment:
+
+```yaml
+- name: Setup Cutver CLI and restore plugins
+  uses: cutver/setup@v1
+  with:
+    restore-plugins: "true"
+    github-token: ${{ secrets.GITHUB_TOKEN }}
+```
+
 ---
 
 ## Supported Platforms & Alpine / Musl Runners

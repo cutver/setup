@@ -3,7 +3,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/cutver-mark-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="assets/cutver-mark-light.svg">
-  <img alt="Cutver logo: a geometric C monogram combined with an emerald green verified release checkmark, separated by an atomic 45-degree cut" src="assets/cutver-mark-dark.svg" width="84" height="84" />
+  <img alt="Cutver logo: a geometric C monogram cleaved by a Larimar cyan diagonal blade" src="assets/cutver-mark-dark.svg" width="84" height="84" />
 </picture>
 
 # cutver/setup
@@ -13,10 +13,10 @@ CLI (and sibling `cutver-mcp` binary from `v2.2.0+`) to `$PATH` on Linux, macOS,
 
 [![CI](https://github.com/cutver/setup/actions/workflows/ci.yml/badge.svg)](https://github.com/cutver/setup/actions/workflows/ci.yml)
 [![Release](https://github.com/cutver/setup/actions/workflows/release.yml/badge.svg)](https://github.com/cutver/setup/actions/workflows/release.yml)
-[![GitHub Release](https://img.shields.io/github/v/release/cutver/setup?logo=github&color=blue&style=flat-square)](https://github.com/cutver/setup/releases)
-[![released with: cutver](https://img.shields.io/badge/released%20with-cutver-0969da?style=flat-square&logo=git&logoColor=white)](https://github.com/cutver/cutver)
-[![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-blue?style=flat-square)](docs/usage.md)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg?style=flat-square)](LICENSE)
+[![GitHub Release](https://img.shields.io/github/v/release/cutver/setup?style=flat-square&labelColor=0b0e0f&color=096270&logo=github&logoColor=75ddea)](https://github.com/cutver/setup/releases)
+[![released with: cutver](https://img.shields.io/badge/released%20with-cutver-096270?style=flat-square&labelColor=0b0e0f&logo=git&logoColor=75ddea)](https://github.com/cutver/cutver)
+[![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-096270?style=flat-square&labelColor=0b0e0f)](docs/usage.md)
+[![License: MIT](https://img.shields.io/badge/license-MIT-196942?style=flat-square&labelColor=0b0e0f)](LICENSE)
 
 <p align="center">
   <a href="#quickstart">Quickstart</a> •

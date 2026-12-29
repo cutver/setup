@@ -1,18 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="100%" height="100%" fill="none" role="img" aria-labelledby="cutverMarkDarkTitle cutverMarkDarkDesc">
   <title id="cutverMarkDarkTitle">Cutver Official Logo (Dark Theme)</title>
-  <desc id="cutverMarkDarkDesc">Geometric C monogram in solid white with an emerald green verified release checkmark, separated by an atomic 45-degree cut.</desc>
+  <desc id="cutverMarkDarkDesc">Geometric C monogram in off-white cleaved by a Larimar cyan diagonal blade.</desc>
   <defs>
-    <linearGradient id="grad-verified" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#3fb950" />
-      <stop offset="100%" stop-color="#238636" />
+    <linearGradient id="grad-larimar-dark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#75ddea" />
+      <stop offset="100%" stop-color="#1ca3b5" />
     </linearGradient>
-    <filter id="glow-verified" x="-20%" y="-20%" width="140%" height="140%">
-      <feDropShadow dx="0" dy="0" stdDeviation="6" flood-color="#3fb950" flood-opacity="0.35" />
-    </filter>
   </defs>
 
-  <!-- Cutver Monogram: The Verified Cut (Dark Theme) -->
-  <!-- 1. The Monolithic 'C' (Rust Core Engine) -->
+  <!-- Cutver Monogram: The Larimar Cut (Dark Theme) -->
+  <!-- 1. The Chamfered 'C' Frame -->
   <path d="M 132 37 
            L 61 37 
            L 39 59 
@@ -25,9 +22,9 @@
            L 73 59 
            L 132 59 
            Z" 
-        fill="#f0f6fc" />
+        fill="#f2f5f5" />
 
-  <!-- 2. The '✓' / 'V' Checkmark (SemVer / Preflights Verified) -->
+  <!-- 2. The Diagonal Larimar Blade -->
   <path d="M 73 147 
            L 91 129 
            L 103 141 
@@ -36,5 +33,5 @@
            L 109 163 
            L 95 163 
            Z" 
-        fill="url(#grad-verified)" filter="url(#glow-verified)" />
+        fill="url(#grad-larimar-dark)" />
 </svg>

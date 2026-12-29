@@ -12,7 +12,7 @@ async function run(): Promise<void> {
         const verifyChecksum = core.getBooleanInput('verify-checksum');
 
         if (!plugins) {
-            core.warning('plugins=false pide el archivo lean (cutver-<version>-<slug>), que los releases cortados por cutver 1.0.0 o posterior ya no publican. Dejalo solo junto a una versión anterior fijada en `version`.');
+            core.warning('plugins=false requests the lean archive (cutver-<version>-<slug>), which releases cut by cutver 1.0.0 and later no longer publish. Keep it only alongside an older version pinned in `version`.');
         }
 
         const strategy = await PlatformFactory.create(libc);
@@ -24,7 +24,7 @@ async function run(): Promise<void> {
         core.addPath(installedPath);
         core.setOutput('installed-version', version);
 
-        core.info('cutver configurado con éxito en el runner.');
+        core.info('cutver configured successfully on the runner.');
     } catch (error) {
         if (error instanceof Error) {
             core.setFailed(error.message);

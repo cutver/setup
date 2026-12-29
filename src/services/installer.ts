@@ -15,6 +15,14 @@ import {
     sha256Matches,
     shouldVerifyChecksum
 } from '#services/checksum';
+import {
+    buildAuthHeader,
+    buildGitHubHeaders,
+    parseVersionSpec,
+    selectMatchingRelease,
+    type GitHubRelease,
+    type VersionSpec
+} from '#services/version';
 
 export class CutverInstaller {
     private readonly repoOwner: string;
@@ -28,17 +36,7 @@ export class CutverInstaller {
     }
 
     async resolveLatestVersion(token?: string, bypassCache = false): Promise<string> {
-        const headers: Record<string, string> = {
-            'User-Agent': 'setup-cutver-action'
-        };
-        if (token) {
-            headers['Authorization'] = `token ${token}`;
-        }
-        if (bypassCache) {
-            headers['Cache-Control'] = 'no-cache';
-            headers['Pragma'] = 'no-cache';
-        }
-
+        const headers = buildGitHubHeaders(token, bypassCache);
         const url = bypassCache
             ? `https://api.github.com/repos/${this.repoOwner}/${this.repoName}/releases/latest?_ts=${Date.now()}`
             : `https://api.github.com/repos/${this.repoOwner}/${this.repoName}/releases/latest`;
@@ -46,23 +44,34 @@ export class CutverInstaller {
         const response = await fetch(url, { headers });
 
         if (!response.ok) {
-            throw new Error(`Fallo al consultar último release en GitHub API: ${response.statusText}`);
+            throw new Error(`Failed to query latest release from GitHub API (${response.status} ${response.statusText}).`);
         }
 
         const data = (await response.json()) as { tag_name: string };
         return data.tag_name.trim().replace(/^v/i, '');
     }
 
+    async resolveVersion(requestedVersion: string, token?: string, bypassCache = false): Promise<string> {
+        const spec = parseVersionSpec(requestedVersion);
+
+        if (spec.kind === 'exact') {
+            return spec.version;
+        }
+
+        if (spec.kind === 'latest') {
+            return await this.resolveLatestVersion(token, bypassCache);
+        }
+
+        return await this.resolveVersionRange(requestedVersion, spec, token, bypassCache);
+    }
+
     async install(requestedVersion: string, token?: string, useCache = true, plugins = false, verifyChecksum?: boolean): Promise<{ path: string; version: string }> {
-        const rawNormalized = requestedVersion.trim().replace(/^v/i, '');
-        const version = !rawNormalized || rawNormalized.toLowerCase() === 'latest'
-            ? await this.resolveLatestVersion(token, !useCache)
-            : rawNormalized;
+        const version = await this.resolveVersion(requestedVersion, token, !useCache);
 
         const toolName = plugins ? 'cutver-plugins' : 'cutver';
         const prefix = plugins ? 'cutver-plugins' : 'cutver';
 
-        core.info(`Versión resuelta de ${toolName}: v${version}`);
+        core.info(`Resolved ${toolName} version: v${version}`);
 
         if (useCache) {
             let toolDirectory = tc.find(toolName, version, this.strategy.slug);
@@ -71,7 +80,7 @@ export class CutverInstaller {
             }
 
             if (toolDirectory) {
-                core.info(`${toolName} v${version} encontrado en tool-cache local.`);
+                core.info(`${toolName} v${version} found in local tool-cache.`);
                 return { path: toolDirectory, version };
             }
         } else {
@@ -84,14 +93,14 @@ export class CutverInstaller {
         let archivePath: string;
         let downloadedAssetName = primaryAssetName;
         try {
-            core.info(`Descargando binario desde: ${primaryUrl}`);
-            archivePath = await this.downloadArchive(primaryUrl);
+            core.info(`Downloading binary from: ${primaryUrl}`);
+            archivePath = await this.downloadArchive(primaryUrl, token);
         } catch (error) {
             if (this.strategy.legacyTarget) {
                 const legacyAssetName = this.strategy.getAssetFileName(version, true, plugins);
                 const legacyUrl = `https://github.com/${this.repoOwner}/${this.repoName}/releases/download/v${version}/${legacyAssetName}`;
-                core.warning(`Fallo descarga de asset primario (${primaryAssetName}). Intentando fallback legacy: ${legacyUrl}`);
-                archivePath = await this.downloadArchive(legacyUrl);
+                core.warning(`Primary asset download failed (${primaryAssetName}). Trying legacy fallback: ${legacyUrl}`);
+                archivePath = await this.downloadArchive(legacyUrl, token);
                 downloadedAssetName = legacyAssetName;
             } else {
                 throw error;
@@ -101,10 +110,10 @@ export class CutverInstaller {
         if (shouldVerifyChecksum(verifyChecksum)) {
             await this.verifyArchiveChecksum(version, downloadedAssetName, archivePath, token);
         } else {
-            core.warning('Verificación de integridad SHA-256 omitida (verify-checksum=false).');
+            core.warning('SHA-256 integrity verification skipped (verify-checksum=false).');
         }
 
-        core.info('Extrayendo archivo...');
+        core.info('Extracting archive...');
         const extractedRoot = await this.strategy.extract(archivePath);
 
         const candidates = [
@@ -132,40 +141,54 @@ export class CutverInstaller {
 
         let toolDirectory = finalBinaryDir;
         if (useCache) {
-            core.info('Almacenando en tool-cache del runner...');
+            core.info('Caching tool in runner tool-cache...');
             toolDirectory = await tc.cacheDir(finalBinaryDir, toolName, version, this.strategy.slug);
         }
 
         return { path: toolDirectory, version };
     }
 
-    /**
-     * Descarga un asset del release al disco y devuelve su ruta.
-     *
-     * Existe como método propio para que las pruebas puedan sustituirlo en la
-     * instancia; en producción siempre delega en `tc.downloadTool`.
-     */
-    private async downloadArchive(url: string): Promise<string> {
-        return await tc.downloadTool(url);
+    private async resolveVersionRange(requestedVersion: string, spec: VersionSpec, token?: string, bypassCache = false): Promise<string> {
+        const headers = buildGitHubHeaders(token, bypassCache);
+        const url = bypassCache
+            ? `https://api.github.com/repos/${this.repoOwner}/${this.repoName}/releases?per_page=100&_ts=${Date.now()}`
+            : `https://api.github.com/repos/${this.repoOwner}/${this.repoName}/releases?per_page=100`;
+
+        const response = await fetch(url, { headers });
+        if (!response.ok) {
+            throw new Error(`Failed to query releases from GitHub API (${response.status} ${response.statusText}). Pass github-token if you hit rate limits.`);
+        }
+
+        const releases = (await response.json()) as GitHubRelease[];
+        const matched = selectMatchingRelease(releases, spec);
+        if (!matched) {
+            throw new Error(`No stable release found in ${this.repoOwner}/${this.repoName} matching version spec "${requestedVersion.trim()}".`);
+        }
+
+        return matched;
     }
 
     /**
-     * Verifica el archivo descargado contra el `SHA256SUMS` del mismo release.
+     * Downloads a release asset to disk and returns its local path.
      *
-     * Falla cerrado: si el release no publica el archivo de sumas, si el archivo no
-     * lista el asset descargado o si el digest no coincide, lanza un error y la
-     * extracción nunca ocurre.
+     * Exposed as an instance method so unit tests can replace it without network
+     * access; in production it always delegates to `tc.downloadTool`.
+     */
+    private async downloadArchive(url: string, token?: string): Promise<string> {
+        return await tc.downloadTool(url, undefined, buildAuthHeader(token));
+    }
+
+    /**
+     * Verifies the downloaded archive against `SHA256SUMS` from the same release.
+     *
+     * Fails closed: if the release does not publish checksums, omits the downloaded
+     * asset, or the digest mismatches, an error is thrown before extraction runs.
      */
     private async verifyArchiveChecksum(version: string, assetName: string, archivePath: string, token?: string): Promise<void> {
         const checksumUrl = `https://github.com/${this.repoOwner}/${this.repoName}/releases/download/v${version}/${CHECKSUM_ASSET_NAME}`;
-        const headers: Record<string, string> = {
-            'User-Agent': 'setup-cutver-action'
-        };
-        if (token) {
-            headers['Authorization'] = `token ${token}`;
-        }
+        const headers = buildGitHubHeaders(token);
 
-        core.info(`Descargando sumas de verificación desde: ${checksumUrl}`);
+        core.info(`Downloading checksums from: ${checksumUrl}`);
         const response = await fetch(checksumUrl, { headers });
         if (!response.ok) {
             throw new Error(missingChecksumFileMessage(version, checksumUrl));
@@ -176,17 +199,17 @@ export class CutverInstaller {
             throw new Error(missingChecksumEntryMessage(version, assetName));
         }
 
-        core.info(`Calculando SHA-256 de ${assetName}...`);
+        core.info(`Computing SHA-256 for ${assetName}...`);
         const actualChecksum = await computeFileSha256(archivePath);
         if (!sha256Matches(expectedChecksum, actualChecksum)) {
             throw new Error(mismatchedChecksumMessage(assetName, expectedChecksum, actualChecksum));
         }
 
-        core.info(`SHA-256 verificado para ${assetName}: ${expectedChecksum}`);
+        core.info(`Verified SHA-256 for ${assetName}: ${expectedChecksum}`);
     }
 }
 
-/** Calcula el SHA-256 de un archivo sin cargarlo completo en memoria. */
+/** Computes the SHA-256 digest of a file without loading it fully into memory. */
 async function computeFileSha256(filePath: string): Promise<string> {
     const hash = createHash('sha256');
     await pipeline(createReadStream(filePath), hash);

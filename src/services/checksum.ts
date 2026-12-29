@@ -1,28 +1,28 @@
 /**
- * Verificación de integridad SHA-256 de los archivos descargados por la acción.
+ * SHA-256 integrity verification for release archives downloaded by the action.
  *
- * Este módulo es puro: no descarga nada ni toca el sistema de archivos, de modo que
- * la regla se puede probar sin red, sin runner y sin un release real. La descarga y
- * el cálculo del digest del archivo viven en `installer.ts`.
+ * This module is pure: it performs no network or filesystem I/O so the rules can
+ * be tested without a runner or a real release. Downloading and hashing live in
+ * `installer.ts`.
  */
 
-/** Nombre del asset que publica los digests del release. */
+/** Name of the release asset that publishes SHA-256 digests. */
 export const CHECKSUM_ASSET_NAME = 'SHA256SUMS';
 
-/** Nombre del input que permite al llamador desactivar la verificación. */
+/** Name of the action input that allows callers to opt out of verification. */
 export const VERIFY_CHECKSUM_INPUT = 'verify-checksum';
 
-/** Un digest SHA-256 completo en hexadecimal. */
+/** A full hexadecimal SHA-256 digest. */
 const SHA256_HEX_PATTERN = /^[0-9a-f]{64}$/i;
 
-/** Una línea de `SHA256SUMS`: "<digest>  <nombre>" o "<digest> *<nombre>". */
+/** A `SHA256SUMS` line: "<digest>  <name>" or "<digest> *<name>". */
 const CHECKSUM_LINE_PATTERN = /^([0-9a-f]{64})[ \t]+\*?(.+)$/i;
 
 /**
- * Busca en el contenido de `SHA256SUMS` el digest del asset descargado.
+ * Finds the expected digest for `assetName` inside `SHA256SUMS`.
  *
- * Devuelve el digest en minúsculas o `undefined` cuando el archivo no lista ese
- * asset, que el llamador debe tratar como un fallo (falla cerrado).
+ * Returns the lowercase digest, or `undefined` when the asset is absent so the
+ * caller fails closed.
  */
 export function findExpectedChecksum(checksumFileContent: string, assetName: string): string | undefined {
     const normalizedAssetName = normalizeFileName(assetName);
@@ -53,9 +53,8 @@ export function findExpectedChecksum(checksumFileContent: string, assetName: str
 }
 
 /**
- * Compara el digest esperado con el calculado, sin distinguir mayúsculas ni espacios.
- *
- * Un valor esperado que no es un SHA-256 hexadecimal nunca coincide: falla cerrado.
+ * Compares an expected digest against a computed digest, ignoring case and
+ * surrounding whitespace. Non-hex expected values always fail closed.
  */
 export function sha256Matches(expected: string, actual: string): boolean {
     const normalizedExpected = expected.trim().toLowerCase();
@@ -65,29 +64,29 @@ export function sha256Matches(expected: string, actual: string): boolean {
 }
 
 /**
- * Decide si se verifica el archivo. El valor por defecto (input ausente) verifica,
- * y solo un `false` explícito del llamador lo omite.
+ * Determines whether archive verification should run. Verification is enabled
+ * by default and skipped only on an explicit `false`.
  */
 export function shouldVerifyChecksum(verifyChecksum: boolean | undefined): boolean {
     return verifyChecksum !== false;
 }
 
-/** Mensaje de fallo para un digest que no coincide con el publicado. */
+/** Error message when a computed digest does not match the published digest. */
 export function mismatchedChecksumMessage(assetName: string, expected: string, actual: string): string {
-    return `Verificación SHA-256 fallida para ${assetName}: esperado ${expected.trim().toLowerCase()}, obtenido ${actual.trim().toLowerCase()}. No se extrajo el archivo.`;
+    return `SHA-256 verification failed for ${assetName}: expected ${expected.trim().toLowerCase()}, got ${actual.trim().toLowerCase()}. Archive was not extracted.`;
 }
 
-/** Mensaje de fallo cuando el release no publica `SHA256SUMS`. */
+/** Error message when a release does not publish `SHA256SUMS`. */
 export function missingChecksumFileMessage(version: string, checksumUrl: string): string {
-    return `No se encontró ${CHECKSUM_ASSET_NAME} para el release v${version} (${checksumUrl}). La descarga no se puede verificar; configure ${VERIFY_CHECKSUM_INPUT}: false para omitir la verificación (no recomendado).`;
+    return `${CHECKSUM_ASSET_NAME} was not found for release v${version} (${checksumUrl}). The download cannot be verified; set ${VERIFY_CHECKSUM_INPUT}: false to skip verification (not recommended).`;
 }
 
-/** Mensaje de fallo cuando `SHA256SUMS` no lista el asset descargado. */
+/** Error message when `SHA256SUMS` omits the downloaded asset. */
 export function missingChecksumEntryMessage(version: string, assetName: string): string {
-    return `${CHECKSUM_ASSET_NAME} del release v${version} no contiene una entrada para ${assetName}. La descarga no se puede verificar; configure ${VERIFY_CHECKSUM_INPUT}: false para omitir la verificación (no recomendado).`;
+    return `${CHECKSUM_ASSET_NAME} for release v${version} does not contain an entry for ${assetName}. The download cannot be verified; set ${VERIFY_CHECKSUM_INPUT}: false to skip verification (not recommended).`;
 }
 
-/** Normaliza el nombre de archivo que aparece en `SHA256SUMS` antes de compararlo. */
+/** Normalizes a filename entry from `SHA256SUMS` before comparison. */
 function normalizeFileName(fileName: string): string {
     return fileName.trim().replace(/^\.\//, '');
 }

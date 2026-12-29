@@ -101,12 +101,25 @@ By default (`verify-checksum: "true"`), `cutver/setup` downloads the release's `
 `releases/download/v<version>/`, computes the SHA-256 digest of the downloaded archive, and fails closed
 with both digests if they disagree or if the entry is absent.
 
-- **Cosign scope**: `cutver/setup` verifies `SHA256SUMS`, not the Cosign signature (`SHA256SUMS.bundle`).
-  Verify the Cosign bundle separately if your threat model requires signature verification.
-- **Tool-cache hits**: a cached version is trusted without re-downloading or re-hashing. Pass
-  `cache: "false"` when a job requires a fresh verified download.
+- **Cosign signature verification**: by default (`verify-signature: "false"`), only `SHA256SUMS` is
+  checked. Set `verify-signature: "true"` to verify `SHA256SUMS` against `SHA256SUMS.bundle` using
+  `cosign verify-blob` before parsing `SHA256SUMS` or extracting the archive. This requires `cosign`
+  on `PATH` (for example, `sigstore/cosign-installer@v3`) and `verify-checksum: "true"`.
+- **Tool-cache hits**: a cached version is trusted without re-downloading or re-verifying. Pass
+  `cache: "false"` when a job requires strict re-verification on warm runners.
 - **Historical opt-out**: set `verify-checksum: "false"` only for legacy releases published before
   `SHA256SUMS` existed.
+
+```yaml
+- name: Install Cosign
+  uses: sigstore/cosign-installer@v3
+
+- name: Setup Cutver CLI with Cosign verification
+  uses: cutver/setup@v1
+  with:
+    cache: "false"
+    verify-signature: "true"
+```
 
 ---
 

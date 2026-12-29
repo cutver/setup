@@ -14,6 +14,7 @@ Complete reference for every input and output declared in [`action.yml`](../acti
 | `plugins` | `"true"` | Install the plugin-enabled archive (`cutver-plugins-*`). Releases from Cutver `1.0.0` onward publish only that archive; set `"false"` only for older pinned lean releases. |
 | `libc` | `"auto"` | Linux libc family selector (`"auto"` inspects the running process; `"gnu"` or `"musl"` force it). Ignored outside Linux. |
 | `verify-checksum` | `"true"` | Verify the downloaded archive against the release `SHA256SUMS` before extracting; fails closed on mismatch or missing file. |
+| `verify-signature` | `"false"` | Verify `SHA256SUMS` against the release `SHA256SUMS.bundle` using `cosign verify-blob` (requires `cosign` on `PATH`, e.g. `sigstore/cosign-installer@v3`, and `verify-checksum: "true"`). Pass `cache: "false"` to force re-verification on warm runners. |
 | `restore-plugins` | `"false"` | Run `cutver plugin restore` after adding the binaries to `PATH`, forwarding a non-empty `github-token` as `GITHUB_TOKEN`. |
 
 ---

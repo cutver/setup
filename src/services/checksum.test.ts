@@ -6,7 +6,14 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 
 import type { IPlatformStrategy } from '../types/platform';
-import { findExpectedChecksum, mismatchedChecksumMessage, sha256Matches, shouldVerifyChecksum } from '#services/checksum';
+import {
+    findExpectedChecksum,
+    mismatchedChecksumMessage,
+    missingChecksumEntryMessage,
+    missingChecksumFileMessage,
+    sha256Matches,
+    shouldVerifyChecksum
+} from '#services/checksum';
 import { CutverInstaller } from '#services/installer';
 
 const ASSET = 'cutver-0.5.1-linux-x86_64.tar.gz';
@@ -15,7 +22,7 @@ const OTHER_DIGEST = '0d'.repeat(32);
 const ACTUAL_DIGEST = '3c'.repeat(32);
 const MISSING_ASSET = 'cutver-0.5.1-linux-arm64.tar.gz';
 
-/** Un SHA256SUMS realista: CRLF, modo binario ("*"), ruta relativa y una entrada ajena. */
+/** Realistic SHA256SUMS fixture: CRLF, binary marker ("*"), relative path, and unrelated entries. */
 const SUMS = [
     `${OTHER_DIGEST}  cutver-0.5.1-macos-arm64.tar.gz`,
     `${EXPECTED_DIGEST.toUpperCase()} *${ASSET}`,
@@ -24,19 +31,19 @@ const SUMS = [
 ].join('\r\n');
 
 describe('findExpectedChecksum', () => {
-    it('devuelve el digest en minúsculas de la entrada pedida y omite las demás', () => {
+    it('returns the lowercase digest for the requested asset and ignores others', () => {
         assert.equal(findExpectedChecksum(SUMS, ASSET), EXPECTED_DIGEST);
     });
 
-    it('devuelve undefined cuando el asset no aparece en el archivo', () => {
+    it('returns undefined when the asset is missing from the file', () => {
         assert.equal(findExpectedChecksum(SUMS, MISSING_ASSET), undefined);
     });
 
-    it('ignora líneas malformadas y comentarios', () => {
+    it('ignores malformed lines and comments', () => {
         const malformed = [
-            '# comentario',
+            '# comment',
             `${ASSET} ${EXPECTED_DIGEST}`,
-            `no-es-un-digest  ${ASSET}`,
+            `not-a-digest  ${ASSET}`,
             ''
         ].join('\n');
 
@@ -44,83 +51,96 @@ describe('findExpectedChecksum', () => {
     });
 });
 
-describe('findExpectedChecksum falla cerrado ante SHA256SUMS hostil', () => {
-    it('rechaza un digest truncado a 63 hex', () => {
+describe('findExpectedChecksum fails closed on hostile SHA256SUMS', () => {
+    it('rejects a digest truncated to 63 hex characters', () => {
         assert.equal(findExpectedChecksum(`${EXPECTED_DIGEST.slice(0, 63)}  ${ASSET}\n`, ASSET), undefined);
     });
 
-    it('rechaza cuando solo lista otro asset aunque el digest sea el correcto', () => {
+    it('rejects when only another asset is listed even with the right digest', () => {
         assert.equal(findExpectedChecksum(`${EXPECTED_DIGEST}  cutver-0.5.1-linux-arm64.tar.gz\n`, ASSET), undefined);
     });
 
-    it('rechaza una página HTML servida en lugar del archivo', () => {
+    it('rejects an HTML page served instead of the checksum file', () => {
         assert.equal(findExpectedChecksum(`<html>${EXPECTED_DIGEST}  ${ASSET}</html>`, ASSET), undefined);
     });
 
-    it('un archivo vacío o con solo espacios no verifica nada', () => {
+    it('does not verify anything for an empty or whitespace-only file', () => {
         assert.equal(findExpectedChecksum('', ASSET), undefined);
         assert.equal(findExpectedChecksum('  \n\r\n', ASSET), undefined);
     });
 
-    it('la primera línea gana: un digest erróneo antes del correcto no se pasa por alto', () => {
+    it('uses the first matching line so a wrong digest before a valid one fails verification', () => {
         const sums = `${OTHER_DIGEST}  ${ASSET}\n${EXPECTED_DIGEST}  ${ASSET}\n`;
         assert.equal(sha256Matches(findExpectedChecksum(sums, ASSET)!, EXPECTED_DIGEST), false);
     });
 });
 
 describe('sha256Matches', () => {
-    it('considera iguales los digests idénticos sin importar mayúsculas ni espacios', () => {
+    it('treats identical digests as equal regardless of case or surrounding whitespace', () => {
         assert.equal(sha256Matches(EXPECTED_DIGEST, EXPECTED_DIGEST), true);
         assert.equal(sha256Matches(` ${EXPECTED_DIGEST.toUpperCase()} `, EXPECTED_DIGEST), true);
     });
 
-    it('rechaza un digest que no coincide y deja pasar el esperado', () => {
+    it('rejects a mismatched digest', () => {
         assert.equal(sha256Matches(EXPECTED_DIGEST, OTHER_DIGEST), false);
     });
 
-    it('rechaza un valor esperado que no es un SHA-256 hexadecimal (falla cerrado)', () => {
+    it('rejects an expected value that is not a hexadecimal SHA-256 digest (fail closed)', () => {
         assert.equal(sha256Matches('abc', 'abc'), false);
         assert.equal(sha256Matches('', ''), false);
     });
 });
 
 describe('shouldVerifyChecksum', () => {
-    it('verifica por defecto, cuando el input no se ha definido', () => {
+    it('verifies by default when the input is undefined', () => {
         assert.equal(shouldVerifyChecksum(undefined), true);
     });
 
-    it('verifica cuando el input es true y no verifica solo con false', () => {
+    it('verifies when true and skips only when explicitly false', () => {
         assert.equal(shouldVerifyChecksum(true), true);
         assert.equal(shouldVerifyChecksum(false), false);
     });
 });
 
-describe('mensajes de fallo', () => {
-    it('el mensaje de digest distinto lleva el esperado y el obtenido', () => {
+describe('failure messages', () => {
+    it('includes both expected and actual digests in mismatch messages', () => {
         const message = mismatchedChecksumMessage(ASSET, EXPECTED_DIGEST.toUpperCase(), ACTUAL_DIGEST);
 
-        assert.ok(message.includes(EXPECTED_DIGEST));
-        assert.ok(message.includes(ACTUAL_DIGEST));
+        assert.equal(
+            message,
+            `SHA-256 verification failed for ${ASSET}: expected ${EXPECTED_DIGEST}, got ${ACTUAL_DIGEST}. Archive was not extracted.`
+        );
+    });
+
+    it('explains how to opt out when SHA256SUMS is missing or omits the asset', () => {
+        const url = 'https://github.com/cutver/cutver/releases/download/v0.5.1/SHA256SUMS';
+        assert.equal(
+            missingChecksumFileMessage('0.5.1', url),
+            `SHA256SUMS was not found for release v0.5.1 (${url}). The download cannot be verified; set verify-checksum: false to skip verification (not recommended).`
+        );
+        assert.equal(
+            missingChecksumEntryMessage('0.5.1', ASSET),
+            `SHA256SUMS for release v0.5.1 does not contain an entry for ${ASSET}. The download cannot be verified; set verify-checksum: false to skip verification (not recommended).`
+        );
     });
 });
 
 /**
- * Pruebas de cableado del instalador: sin red, sin runner y sin release real.
+ * Installer wiring tests: no network, no runner, and no real release.
  *
- * El único punto de entrada que no es determinista —la descarga del asset— se
- * sustituye en la instancia (`downloadArchive`), y la verificación se envuelve
- * para registrar su orden sin dejar de ejecutarse de verdad. Ninguno de esos
- * cambios existe en el código que se publica.
+ * The non-deterministic download boundary is stubbed on the instance
+ * (`downloadArchive`), and verification is wrapped to record call ordering while
+ * still executing the real verification logic.
  */
 const VERSION = '0.5.1';
 const PRIMARY_ASSET = `cutver-${VERSION}-linux-x86_64.tar.gz`;
 const LEGACY_ASSET = `cutver-${VERSION}-x86_64-unknown-linux-gnu.tar.gz`;
-const ARCHIVE_CONTENT = 'contenido del archivo de prueba\n';
+const ARCHIVE_CONTENT = 'test archive contents\n';
 const ARCHIVE_SHA256 = createHash('sha256').update(ARCHIVE_CONTENT).digest('hex');
 const RELEASE_URL = `https://github.com/cutver/cutver/releases/download/v${VERSION}`;
 
 interface InstallerSeams {
-    downloadArchive(url: string): Promise<string>;
+    downloadArchive(url: string, token?: string): Promise<string>;
     verifyArchiveChecksum(version: string, assetName: string, archivePath: string, token?: string): Promise<void>;
 }
 
@@ -151,7 +171,7 @@ class FakeStrategy implements IPlatformStrategy {
     async extract(archivePath: string): Promise<string> {
         this.calls.push(`extract:${archivePath}`);
         await mkdir(this.extractDirectory, { recursive: true });
-        await writeFile(join(this.extractDirectory, this.binaryFileName), 'binario');
+        await writeFile(join(this.extractDirectory, this.binaryFileName), 'binary');
         return this.extractDirectory;
     }
 
@@ -165,7 +185,7 @@ interface TestBed {
     installer: CutverInstaller;
 }
 
-/** Prepara un directorio temporal aislado y lo borra al terminar. */
+/** Creates an isolated temporary directory and removes it on exit. */
 async function withTestBed(run: (bed: TestBed) => Promise<void>): Promise<void> {
     const root = await mkdtemp(join(tmpdir(), 'cutver-setup-test-'));
     const originalFetch = globalThis.fetch;
@@ -184,12 +204,12 @@ async function withTestBed(run: (bed: TestBed) => Promise<void>): Promise<void> 
     }
 }
 
-/** Sustituye la descarga del asset en la instancia. */
-function stubDownload(installer: CutverInstaller, impl: (url: string) => Promise<string>): void {
+/** Stubs asset download on the installer instance. */
+function stubDownload(installer: CutverInstaller, impl: (url: string, token?: string) => Promise<string>): void {
     (installer as unknown as InstallerSeams).downloadArchive = impl;
 }
 
-/** Registra el orden y el asset de cada verificación, ejecutando la verificación real. */
+/** Records call ordering and asset name while executing real verification. */
 function recordVerification(installer: CutverInstaller, calls: string[]): void {
     const seams = installer as unknown as InstallerSeams;
     const original = seams.verifyArchiveChecksum.bind(installer);
@@ -199,7 +219,7 @@ function recordVerification(installer: CutverInstaller, calls: string[]): void {
     };
 }
 
-/** Sustituye la descarga de `SHA256SUMS` (la única llamada de red de la verificación). */
+/** Stubs the `SHA256SUMS` fetch response. */
 function stubChecksumResponse(body: string, status = 200): void {
     globalThis.fetch = (async () => new Response(body, { status })) as typeof fetch;
 }
@@ -208,8 +228,8 @@ function extractCalls(calls: string[]): string[] {
     return calls.filter((call) => call.startsWith('extract:'));
 }
 
-describe('CutverInstaller: verificación de integridad', () => {
-    it('verifica el asset primario después de descargarlo y antes de extraerlo', async () => {
+describe('CutverInstaller: integrity verification', () => {
+    it('verifies the primary asset after download and before extraction', async () => {
         await withTestBed(async ({ archivePath, calls, installer }) => {
             stubChecksumResponse(`${ARCHIVE_SHA256}  ${PRIMARY_ASSET}\n`);
             stubDownload(installer, async (url) => {
@@ -229,7 +249,7 @@ describe('CutverInstaller: verificación de integridad', () => {
         });
     });
 
-    it('no extrae nada cuando el digest no coincide, y el error lleva ambos digests', async () => {
+    it('does not extract when the digest mismatches and reports both digests', async () => {
         await withTestBed(async ({ archivePath, calls, installer }) => {
             stubChecksumResponse(`${OTHER_DIGEST}  ${PRIMARY_ASSET}\n`);
             stubDownload(installer, async (url) => {
@@ -241,8 +261,8 @@ describe('CutverInstaller: verificación de integridad', () => {
             await assert.rejects(
                 () => installer.install(VERSION, undefined, false, false, true),
                 (error: Error) => {
-                    assert.ok(error.message.includes(OTHER_DIGEST), 'falta el digest esperado');
-                    assert.ok(error.message.includes(ARCHIVE_SHA256), 'falta el digest obtenido');
+                    assert.ok(error.message.includes(OTHER_DIGEST), 'missing expected digest');
+                    assert.ok(error.message.includes(ARCHIVE_SHA256), 'missing actual digest');
                     return true;
                 }
             );
@@ -252,7 +272,7 @@ describe('CutverInstaller: verificación de integridad', () => {
         });
     });
 
-    it('no verifica ni extrae cuando SHA256SUMS no está publicado', async () => {
+    it('does not verify or extract when SHA256SUMS is not published', async () => {
         await withTestBed(async ({ archivePath, calls, installer }) => {
             stubChecksumResponse('Not Found', 404);
             stubDownload(installer, async () => archivePath);
@@ -271,13 +291,13 @@ describe('CutverInstaller: verificación de integridad', () => {
         });
     });
 
-    it('en el fallback legacy verifica el asset legacy, no el primario', async () => {
+    it('verifies the legacy asset on fallback instead of the primary asset', async () => {
         await withTestBed(async ({ archivePath, calls, installer }) => {
-            // SHA256SUMS solo lista el primario: si verificara ese nombre, el paso pasaría.
+            // SHA256SUMS lists only the primary asset so verifying that name would wrongly pass.
             stubChecksumResponse(`${ARCHIVE_SHA256}  ${PRIMARY_ASSET}\n`);
             stubDownload(installer, async (url) => {
                 if (url.endsWith(PRIMARY_ASSET)) {
-                    throw new Error('404 primario');
+                    throw new Error('404 primary');
                 }
                 calls.push(`download:${url}`);
                 return archivePath;
@@ -287,7 +307,7 @@ describe('CutverInstaller: verificación de integridad', () => {
             await assert.rejects(
                 () => installer.install(VERSION, undefined, false, false, true),
                 (error: Error) => {
-                    assert.ok(error.message.includes(LEGACY_ASSET), 'no nombró el asset legacy');
+                    assert.ok(error.message.includes(LEGACY_ASSET), 'legacy asset was not named');
                     return true;
                 }
             );
@@ -297,12 +317,12 @@ describe('CutverInstaller: verificación de integridad', () => {
         });
     });
 
-    it('en el fallback legacy instala cuando SHA256SUMS lista el asset legacy', async () => {
+    it('installs on legacy fallback when SHA256SUMS lists the legacy asset', async () => {
         await withTestBed(async ({ archivePath, calls, installer }) => {
             stubChecksumResponse(`${ARCHIVE_SHA256}  ${LEGACY_ASSET}\n`);
             stubDownload(installer, async (url) => {
                 if (url.endsWith(PRIMARY_ASSET)) {
-                    throw new Error('404 primario');
+                    throw new Error('404 primary');
                 }
                 calls.push(`download:${url}`);
                 return archivePath;
@@ -319,7 +339,7 @@ describe('CutverInstaller: verificación de integridad', () => {
         });
     });
 
-    it('con verify-checksum=false extrae sin verificar (opt-out explícito)', async () => {
+    it('extracts without verifying when verify-checksum=false (explicit opt-out)', async () => {
         await withTestBed(async ({ archivePath, calls, installer }) => {
             let networkCalls = 0;
             globalThis.fetch = (async () => {
@@ -336,7 +356,7 @@ describe('CutverInstaller: verificación de integridad', () => {
         });
     });
 
-    it('un acierto de caché no descarga ni verifica nada (intención actual, sin cambios)', async () => {
+    it('skips download and verification on a tool-cache hit', async () => {
         await withTestBed(async ({ root, calls, installer }) => {
             const toolCache = join(root, 'tool-cache');
             const cachedTool = join(toolCache, 'cutver', VERSION, 'linux-x86_64');
@@ -353,7 +373,7 @@ describe('CutverInstaller: verificación de integridad', () => {
             }) as typeof fetch;
             stubDownload(installer, async (url) => {
                 calls.push(`download:${url}`);
-                throw new Error('la caché no debe descargar');
+                throw new Error('cache hit must not download');
             });
             recordVerification(installer, calls);
 

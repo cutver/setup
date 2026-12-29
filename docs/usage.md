@@ -4,28 +4,41 @@ Detailed configuration options for `cutver/setup@v1`.
 
 ---
 
-## Pinning a Specific Version
+## Pinning a Version or SemVer Range
 
-Pass a bare SemVer string (a leading `v` is stripped automatically):
+Pass `"latest"`, an exact SemVer version (a leading `v` is stripped automatically), a major/minor pin,
+or a caret range:
+
+| Format | Example | Matches |
+| :--- | :--- | :--- |
+| Latest stable release | `"latest"` | Highest non-prerelease release from `releases/latest` |
+| Exact version | `"2.3.0"`, `"v2.3.0"` | Exact release `2.3.0` (skips the GitHub Releases API lookup) |
+| Major pin | `"2"`, `"2.x"`, `"v2"` | Highest stable `2.y.z` release |
+| Minor pin | `"2.3"`, `"2.3.x"` | Highest stable `2.3.z` release |
+| Caret range | `"^2.3"`, `"^2.3.0"` | Highest stable release compatible under SemVer caret rules (`>=2.3.0 <3.0.0`, and strict `0.x` / `0.0.x` bounds) |
+
+Ranges are resolved against `GET /repos/cutver/cutver/releases?per_page=100`, ignoring drafts and
+prereleases. If no stable release matches or the spec is invalid, the step fails with an actionable error.
 
 ```yaml
-- name: Setup Cutver 2.2.0
+- name: Setup Cutver 2.x
   uses: cutver/setup@v1
   with:
-    version: "2.2.0"
+    version: "^2.3.0"
 ```
 
 ---
 
-## Authenticating GitHub API Requests
+## Authenticating GitHub API Requests & Downloads
 
-When resolving `version: "latest"`, pass `github-token` to avoid unauthenticated GitHub API rate limits:
+Pass `github-token` to authenticate version/range lookups, checksum fetches, and release archive downloads
+(avoiding unauthenticated GitHub rate limits):
 
 ```yaml
 - name: Setup Cutver CLI
   uses: cutver/setup@v1
   with:
-    version: "latest"
+    version: "2.x"
     github-token: ${{ secrets.GITHUB_TOKEN }}
 ```
 

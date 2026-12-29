@@ -8,8 +8,8 @@ Complete reference for every input and output declared in [`action.yml`](../acti
 
 | Input | Default | Description |
 | :--- | :--- | :--- |
-| `version` | `"latest"` | Target SemVer version of Cutver to install (e.g. `"2.2.0"` or `"latest"`). A leading `v` is stripped automatically. |
-| `github-token` | `${{ github.token }}` | GitHub token used to authenticate API requests when resolving `"latest"`. |
+| `version` | `"latest"` | Target version or SemVer range to install: `"latest"`, exact (`"2.3.0"`, `"v2.3.0"`), major (`"2"`, `"2.x"`, `"v2"`), minor (`"2.3"`, `"2.3.x"`), or caret (`"^2.3"`, `"^2.3.0"`). Drafts and prereleases are ignored for range resolution. |
+| `github-token` | `${{ github.token }}` | GitHub token used to authenticate API requests, checksum fetches, and release archive downloads. |
 | `cache` | `"true"` | Reuse the runner tool-cache (`"false"` forces a fresh download and checksum verification). |
 | `plugins` | `"true"` | Install the plugin-enabled archive (`cutver-plugins-*`). Releases from Cutver `1.0.0` onward publish only that archive; set `"false"` only for older pinned lean releases. |
 | `libc` | `"auto"` | Linux libc family selector (`"auto"` inspects the running process; `"gnu"` or `"musl"` force it). Ignored outside Linux. |

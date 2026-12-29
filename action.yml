@@ -8,11 +8,11 @@ branding:
 
 inputs:
   version:
-    description: 'Version of cutver to install (without "v", e.g. "2.2.0" or "latest")'
+    description: 'Version or SemVer range of cutver to install (e.g. "latest", "2.3.0", "v2.3.0", "2", "2.x", "2.3", "2.3.x", "^2.3", or "^2.3.0")'
     required: false
     default: "latest"
   github-token:
-    description: 'GitHub Token to authenticate requests when resolving "latest"'
+    description: 'GitHub token to authenticate API requests and release downloads'
     required: false
     default: ${{ github.token }}
   cache:

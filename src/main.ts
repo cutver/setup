@@ -11,6 +11,7 @@ async function run(): Promise<void> {
         const plugins = core.getBooleanInput('plugins');
         const libc = core.getInput('libc') || 'auto';
         const verifyChecksum = core.getBooleanInput('verify-checksum');
+        const verifySignature = core.getBooleanInput('verify-signature');
         const restorePluginsInput = core.getBooleanInput('restore-plugins');
 
         if (!plugins) {
@@ -21,7 +22,14 @@ async function run(): Promise<void> {
 
         const installer = new CutverInstaller('cutver', 'cutver', strategy);
 
-        const { path: installedPath, version, cutverPath, cutverMcpPath } = await installer.install(rawVersion, token, useCache, plugins, verifyChecksum);
+        const { path: installedPath, version, cutverPath, cutverMcpPath } = await installer.install(
+            rawVersion,
+            token,
+            useCache,
+            plugins,
+            verifyChecksum,
+            verifySignature
+        );
 
         core.addPath(installedPath);
         core.setOutput('installed-version', version);

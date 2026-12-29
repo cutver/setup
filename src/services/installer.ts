@@ -1,6 +1,7 @@
 import * as core from '@actions/core';
 import * as tc from '@actions/tool-cache';
 import * as path from 'node:path';
+import * as os from 'node:os';
 import * as fs from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
@@ -16,6 +17,12 @@ import {
     shouldVerifyChecksum
 } from '#services/checksum';
 import { resolveInstalledBinaries } from '#services/plugins';
+import {
+    BUNDLE_ASSET_NAME,
+    missingSignatureBundleMessage,
+    signatureRequiresChecksumMessage,
+    verifyChecksumsSignature
+} from '#services/signature';
 import {
     buildAuthHeader,
     buildGitHubHeaders,
@@ -73,7 +80,18 @@ export class CutverInstaller {
         return await this.resolveVersionRange(requestedVersion, spec, token, bypassCache);
     }
 
-    async install(requestedVersion: string, token?: string, useCache = true, plugins = false, verifyChecksum?: boolean): Promise<InstallResult> {
+    async install(
+        requestedVersion: string,
+        token?: string,
+        useCache = true,
+        plugins = false,
+        verifyChecksum?: boolean,
+        verifySignature = false
+    ): Promise<InstallResult> {
+        if (verifySignature && !shouldVerifyChecksum(verifyChecksum)) {
+            throw new Error(signatureRequiresChecksumMessage());
+        }
+
         const version = await this.resolveVersion(requestedVersion, token, !useCache);
 
         const toolName = plugins ? 'cutver-plugins' : 'cutver';
@@ -117,7 +135,7 @@ export class CutverInstaller {
         }
 
         if (shouldVerifyChecksum(verifyChecksum)) {
-            await this.verifyArchiveChecksum(version, downloadedAssetName, archivePath, token);
+            await this.verifyArchiveChecksum(version, downloadedAssetName, archivePath, token, verifySignature);
         } else {
             core.warning('SHA-256 integrity verification skipped (verify-checksum=false).');
         }
@@ -195,12 +213,32 @@ export class CutverInstaller {
     }
 
     /**
+     * Verifies the downloaded `SHA256SUMS` file against its Cosign bundle.
+     *
+     * Exposed as an instance method so unit tests can replace it without
+     * requiring a `cosign` binary on the runner.
+     */
+    private async verifySignature(checksumsPath: string, bundlePath: string): Promise<void> {
+        await verifyChecksumsSignature(checksumsPath, bundlePath, this.repoOwner, this.repoName);
+    }
+
+    /**
      * Verifies the downloaded archive against `SHA256SUMS` from the same release.
      *
-     * Fails closed: if the release does not publish checksums, omits the downloaded
-     * asset, or the digest mismatches, an error is thrown before extraction runs.
+     * When `verifySignature` is enabled, `SHA256SUMS` is verified against
+     * `SHA256SUMS.bundle` before its contents are trusted or parsed.
+     *
+     * Fails closed: if the release does not publish checksums (or the bundle
+     * when required), signature verification fails, the downloaded asset is
+     * omitted, or the digest mismatches, an error is thrown before extraction runs.
      */
-    private async verifyArchiveChecksum(version: string, assetName: string, archivePath: string, token?: string): Promise<void> {
+    private async verifyArchiveChecksum(
+        version: string,
+        assetName: string,
+        archivePath: string,
+        token?: string,
+        verifySignature = false
+    ): Promise<void> {
         const checksumUrl = `https://github.com/${this.repoOwner}/${this.repoName}/releases/download/v${version}/${CHECKSUM_ASSET_NAME}`;
         const headers = buildGitHubHeaders(token);
 
@@ -210,7 +248,33 @@ export class CutverInstaller {
             throw new Error(missingChecksumFileMessage(version, checksumUrl));
         }
 
-        const expectedChecksum = findExpectedChecksum(await response.text(), assetName);
+        const checksumContent = await response.text();
+
+        if (verifySignature) {
+            const bundleUrl = `https://github.com/${this.repoOwner}/${this.repoName}/releases/download/v${version}/${BUNDLE_ASSET_NAME}`;
+            core.info(`Downloading signature bundle from: ${bundleUrl}`);
+            const bundleResponse = await fetch(bundleUrl, { headers });
+            if (!bundleResponse.ok) {
+                throw new Error(missingSignatureBundleMessage(version, bundleUrl));
+            }
+
+            const bundleBytes = Buffer.from(await bundleResponse.arrayBuffer());
+            const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'cutver-sig-'));
+            try {
+                const checksumsPath = path.join(tempDir, CHECKSUM_ASSET_NAME);
+                const bundlePath = path.join(tempDir, BUNDLE_ASSET_NAME);
+                await fs.writeFile(checksumsPath, checksumContent, 'utf8');
+                await fs.writeFile(bundlePath, bundleBytes);
+
+                core.info(`Verifying ${CHECKSUM_ASSET_NAME} signature with cosign...`);
+                await this.verifySignature(checksumsPath, bundlePath);
+                core.info(`Verified Cosign signature for ${CHECKSUM_ASSET_NAME}.`);
+            } finally {
+                await fs.rm(tempDir, { recursive: true, force: true });
+            }
+        }
+
+        const expectedChecksum = findExpectedChecksum(checksumContent, assetName);
         if (!expectedChecksum) {
             throw new Error(missingChecksumEntryMessage(version, assetName));
         }

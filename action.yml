@@ -31,6 +31,10 @@ inputs:
     description: 'Download the release SHA256SUMS and verify the archive digest before extracting it. Set to false only for releases published before SHA256SUMS existed; with verification disabled the archive is never verified'
     required: false
     default: "true"
+  verify-signature:
+    description: 'Verify SHA256SUMS against the release SHA256SUMS.bundle using `cosign verify-blob` (requires `cosign` on PATH, e.g. sigstore/cosign-installer@v3, and verify-checksum: "true")'
+    required: false
+    default: "false"
   restore-plugins:
     description: 'When "true", run `cutver plugin restore` after adding the binaries to PATH, forwarding github-token as GITHUB_TOKEN when present'
     required: false

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { describe, it } from 'node:test';
 
 import type { IPlatformStrategy } from '../types/platform';
@@ -11,6 +12,7 @@ const VERSION = '2.3.0';
 
 interface InstallerSeams {
     downloadArchive(url: string, token?: string): Promise<string>;
+    verifySignature(checksumsPath: string, bundlePath: string): Promise<void>;
 }
 
 class FakeStrategy implements IPlatformStrategy {
@@ -22,6 +24,7 @@ class FakeStrategy implements IPlatformStrategy {
     private readonly extractDirectory: string;
     private readonly includeMcp: boolean;
     readonly permissionPaths: string[] = [];
+    extractCalled = false;
 
     constructor(extractDirectory: string, options: { includeMcp: boolean; windows?: boolean }) {
         this.extractDirectory = extractDirectory;
@@ -48,6 +51,7 @@ class FakeStrategy implements IPlatformStrategy {
     }
 
     async extract(_archivePath: string): Promise<string> {
+        this.extractCalled = true;
         await mkdir(this.extractDirectory, { recursive: true });
         await writeFile(join(this.extractDirectory, this.binaryFileName), 'cutver-binary');
         if (this.includeMcp) {
@@ -88,6 +92,30 @@ async function withTempDir(run: (root: string) => Promise<void>): Promise<void> 
 
 function stubDownload(installer: CutverInstaller, archivePath: string): void {
     (installer as unknown as InstallerSeams).downloadArchive = async () => archivePath;
+}
+
+function stubVerifySignature(
+    installer: CutverInstaller,
+    fn: (checksumsPath: string, bundlePath: string) => Promise<void>
+): void {
+    (installer as unknown as InstallerSeams).verifySignature = fn;
+}
+
+async function withMockFetch(
+    handler: (input: string | URL | Request, init?: RequestInit) => Promise<Response>,
+    run: () => Promise<void>
+): Promise<void> {
+    const previousFetch = globalThis.fetch;
+    globalThis.fetch = handler as typeof globalThis.fetch;
+    try {
+        await run();
+    } finally {
+        globalThis.fetch = previousFetch;
+    }
+}
+
+function sha256Hex(content: string): string {
+    return createHash('sha256').update(content).digest('hex');
 }
 
 describe('CutverInstaller: binary paths and MCP permissions', () => {
@@ -198,6 +226,181 @@ describe('CutverInstaller: binary paths and MCP permissions', () => {
 
             assert.equal(result.cutverPath, join(extractDir, 'cutver.exe'));
             assert.equal(result.cutverMcpPath, join(extractDir, 'cutver-mcp.exe'));
+        });
+    });
+});
+
+describe('CutverInstaller: Cosign signature verification', () => {
+    it('fails closed before any download when verify-signature is true and verify-checksum is false', async () => {
+        await withTempDir(async (root) => {
+            const strategy = new FakeStrategy(join(root, 'extracted'), { includeMcp: true });
+            const installer = new CutverInstaller('cutver', 'cutver', strategy);
+            let downloadCalled = false;
+            (installer as unknown as InstallerSeams).downloadArchive = async () => {
+                downloadCalled = true;
+                return join(root, 'unused.tar.gz');
+            };
+
+            let fetchCalled = false;
+            await withMockFetch(
+                async () => {
+                    fetchCalled = true;
+                    return new Response('unexpected', { status: 500 });
+                },
+                async () => {
+                    await assert.rejects(
+                        () => installer.install(VERSION, undefined, false, true, false, true),
+                        (error: Error) => {
+                            assert.match(error.message, /verify-signature/);
+                            assert.match(error.message, /verify-checksum/);
+                            return true;
+                        }
+                    );
+                }
+            );
+
+            assert.equal(downloadCalled, false);
+            assert.equal(fetchCalled, false);
+            assert.equal(strategy.extractCalled, false);
+        });
+    });
+
+    it('fails closed before extraction when SHA256SUMS.bundle is missing', async () => {
+        await withTempDir(async (root) => {
+            const archiveContent = 'archive-content';
+            const archivePath = join(root, 'archive.tar.gz');
+            await writeFile(archivePath, archiveContent);
+            const assetName = `cutver-plugins-${VERSION}-linux-x86_64.tar.gz`;
+            const checksums = `${sha256Hex(archiveContent)}  ${assetName}\n`;
+
+            const strategy = new FakeStrategy(join(root, 'extracted'), { includeMcp: true });
+            const installer = new CutverInstaller('cutver', 'cutver', strategy);
+            stubDownload(installer, archivePath);
+
+            await withMockFetch(
+                async (input) => {
+                    const url = String(input);
+                    if (url.endsWith('/SHA256SUMS')) {
+                        return new Response(checksums, { status: 200 });
+                    }
+                    if (url.endsWith('/SHA256SUMS.bundle')) {
+                        return new Response('Not Found', { status: 404, statusText: 'Not Found' });
+                    }
+                    return new Response('unexpected', { status: 500 });
+                },
+                async () => {
+                    await assert.rejects(
+                        () => installer.install(VERSION, undefined, false, true, true, true),
+                        (error: Error) => {
+                            assert.match(error.message, /SHA256SUMS\.bundle/);
+                            return true;
+                        }
+                    );
+                }
+            );
+
+            assert.equal(strategy.extractCalled, false);
+        });
+    });
+
+    it('fails closed before extraction and cleans temp dir when cosign verification fails', async () => {
+        await withTempDir(async (root) => {
+            const archiveContent = 'archive-content';
+            const archivePath = join(root, 'archive.tar.gz');
+            await writeFile(archivePath, archiveContent);
+            const assetName = `cutver-plugins-${VERSION}-linux-x86_64.tar.gz`;
+            // Intentionally use a bogus checksum to prove signature runs before digest check
+            const checksums = `${'0'.repeat(64)}  ${assetName}\n`;
+            const bundleContent = '{"mediaType":"application/vnd.dev.sigstore.bundle.v0.3+json"}';
+
+            const strategy = new FakeStrategy(join(root, 'extracted'), { includeMcp: true });
+            const installer = new CutverInstaller('cutver', 'cutver', strategy);
+            stubDownload(installer, archivePath);
+
+            let capturedTempDir = '';
+            stubVerifySignature(installer, async (checksumsPath, bundlePath) => {
+                capturedTempDir = dirname(checksumsPath);
+                assert.equal(dirname(bundlePath), capturedTempDir);
+                throw new Error('Cosign signature verification failed (exit code 1).');
+            });
+
+            await withMockFetch(
+                async (input) => {
+                    const url = String(input);
+                    if (url.endsWith('/SHA256SUMS')) {
+                        return new Response(checksums, { status: 200 });
+                    }
+                    if (url.endsWith('/SHA256SUMS.bundle')) {
+                        return new Response(bundleContent, { status: 200 });
+                    }
+                    return new Response('unexpected', { status: 500 });
+                },
+                async () => {
+                    await assert.rejects(
+                        () => installer.install(VERSION, undefined, false, true, true, true),
+                        (error: Error) => {
+                            assert.match(error.message, /Cosign signature verification failed/);
+                            return true;
+                        }
+                    );
+                }
+            );
+
+            assert.ok(capturedTempDir);
+            await assert.rejects(() => access(capturedTempDir));
+            assert.equal(strategy.extractCalled, false);
+        });
+    });
+
+    it('verifies signature with exact downloaded contents, cleans temp dir, then extracts', async () => {
+        await withTempDir(async (root) => {
+            const archiveContent = 'archive-content';
+            const archivePath = join(root, 'archive.tar.gz');
+            await writeFile(archivePath, archiveContent);
+            const assetName = `cutver-plugins-${VERSION}-linux-x86_64.tar.gz`;
+            const checksums = `${sha256Hex(archiveContent)}  ${assetName}\n`;
+            const bundleContent = '{"mediaType":"application/vnd.dev.sigstore.bundle.v0.3+json"}';
+
+            const extractDir = join(root, 'extracted');
+            const strategy = new FakeStrategy(extractDir, { includeMcp: true });
+            const installer = new CutverInstaller('cutver', 'cutver', strategy);
+            stubDownload(installer, archivePath);
+
+            const authHeaders: Array<string | null> = [];
+            let capturedTempDir = '';
+            let verifiedBeforeExtract = false;
+            stubVerifySignature(installer, async (checksumsPath, bundlePath) => {
+                verifiedBeforeExtract = !strategy.extractCalled;
+                capturedTempDir = dirname(checksumsPath);
+                assert.equal(await readFile(checksumsPath, 'utf8'), checksums);
+                assert.equal(await readFile(bundlePath, 'utf8'), bundleContent);
+            });
+
+            await withMockFetch(
+                async (input, init) => {
+                    const headers = new Headers(init?.headers);
+                    authHeaders.push(headers.get('authorization'));
+                    const url = String(input);
+                    if (url.endsWith('/SHA256SUMS')) {
+                        return new Response(checksums, { status: 200 });
+                    }
+                    if (url.endsWith('/SHA256SUMS.bundle')) {
+                        return new Response(bundleContent, { status: 200 });
+                    }
+                    return new Response('unexpected', { status: 500 });
+                },
+                async () => {
+                    const result = await installer.install(VERSION, 'ghp_test_token', false, true, true, true);
+                    assert.equal(result.version, VERSION);
+                    assert.equal(result.cutverPath, join(extractDir, 'cutver'));
+                }
+            );
+
+            assert.equal(verifiedBeforeExtract, true);
+            assert.equal(strategy.extractCalled, true);
+            assert.deepEqual(authHeaders, ['token ghp_test_token', 'token ghp_test_token']);
+            assert.ok(capturedTempDir);
+            await assert.rejects(() => access(capturedTempDir));
         });
     });
 });

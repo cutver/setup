@@ -5,7 +5,7 @@
   "scripts": {
     "build": "ncc build src/main.ts -o dist/ --minify",
     "typecheck": "tsc --noEmit",
-    "test": "node --test src/services/checksum.test.ts src/services/libc.test.ts src/services/version.test.ts src/workflows/release-contract.test.ts",
+    "test": "node --test src/services/checksum.test.ts src/services/libc.test.ts src/services/plugins.test.ts src/services/installer.test.ts src/services/version.test.ts src/workflows/release-contract.test.ts",
     "check": "pnpm run typecheck && pnpm run test && pnpm run build"
   },
   "imports": {
@@ -13,6 +13,7 @@
     "#services/checksum": "./src/services/checksum.ts",
     "#services/installer": "./src/services/installer.ts",
     "#services/libc": "./src/services/libc.ts",
+    "#services/plugins": "./src/services/plugins.ts",
     "#services/version": "./src/services/version.ts",
     "#strategies/base": "./src/strategies/base.ts",
     "#strategies/linux": "./src/strategies/linux.ts",

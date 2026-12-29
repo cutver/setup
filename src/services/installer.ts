@@ -15,6 +15,7 @@ import {
     sha256Matches,
     shouldVerifyChecksum
 } from '#services/checksum';
+import { resolveInstalledBinaries } from '#services/plugins';
 import {
     buildAuthHeader,
     buildGitHubHeaders,
@@ -23,6 +24,13 @@ import {
     type GitHubRelease,
     type VersionSpec
 } from '#services/version';
+
+export interface InstallResult {
+    readonly path: string;
+    readonly version: string;
+    readonly cutverPath: string;
+    readonly cutverMcpPath: string;
+}
 
 export class CutverInstaller {
     private readonly repoOwner: string;
@@ -65,7 +73,7 @@ export class CutverInstaller {
         return await this.resolveVersionRange(requestedVersion, spec, token, bypassCache);
     }
 
-    async install(requestedVersion: string, token?: string, useCache = true, plugins = false, verifyChecksum?: boolean): Promise<{ path: string; version: string }> {
+    async install(requestedVersion: string, token?: string, useCache = true, plugins = false, verifyChecksum?: boolean): Promise<InstallResult> {
         const version = await this.resolveVersion(requestedVersion, token, !useCache);
 
         const toolName = plugins ? 'cutver-plugins' : 'cutver';
@@ -81,7 +89,8 @@ export class CutverInstaller {
 
             if (toolDirectory) {
                 core.info(`${toolName} v${version} found in local tool-cache.`);
-                return { path: toolDirectory, version };
+                const binaries = await resolveInstalledBinaries(toolDirectory, this.strategy.binaryFileName);
+                return { path: toolDirectory, version, ...binaries };
             }
         } else {
             core.info('Bypassing local tool-cache due to cache=false.');
@@ -136,8 +145,11 @@ export class CutverInstaller {
             }
         }
 
-        const fullBinaryPath = path.join(finalBinaryDir, this.strategy.binaryFileName);
-        await this.strategy.preparePermissions(fullBinaryPath);
+        const extractedBinaries = await resolveInstalledBinaries(finalBinaryDir, this.strategy.binaryFileName);
+        await this.strategy.preparePermissions(extractedBinaries.cutverPath);
+        if (extractedBinaries.cutverMcpPath) {
+            await this.strategy.preparePermissions(extractedBinaries.cutverMcpPath);
+        }
 
         let toolDirectory = finalBinaryDir;
         if (useCache) {
@@ -145,7 +157,11 @@ export class CutverInstaller {
             toolDirectory = await tc.cacheDir(finalBinaryDir, toolName, version, this.strategy.slug);
         }
 
-        return { path: toolDirectory, version };
+        const binaries = toolDirectory === finalBinaryDir
+            ? extractedBinaries
+            : await resolveInstalledBinaries(toolDirectory, this.strategy.binaryFileName);
+
+        return { path: toolDirectory, version, ...binaries };
     }
 
     private async resolveVersionRange(requestedVersion: string, spec: VersionSpec, token?: string, bypassCache = false): Promise<string> {

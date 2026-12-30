@@ -1,6 +1,6 @@
 {
   "name": "@cutver/setup",
-  "version": "1.4.2",
+  "version": "1.5.0",
   "main": "dist/index.js",
   "scripts": {
     "build": "ncc build src/main.ts -o dist/ --minify",

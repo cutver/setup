@@ -3,6 +3,22 @@
 All notable changes to this project will be documented in this file.
 Format based on [Keep a Changelog](https://keepachangelog.com).
 
+## [v1.5.0] - 2026-12-30
+### 🚀 Features & Enhancements
+- **security**: add opt-in Cosign bundle verification for SHA256SUMS in [#21](https://github.com/cutver/setup/pull/21) ([a076aba](https://github.com/cutver/setup/commit/a076aba5f18989a57665b4ac343dd2c5f20f8fdc)) by @Row0902
+- **setup**: add restore-plugins input and binary path outputs in [#20](https://github.com/cutver/setup/pull/20) ([fcb3d77](https://github.com/cutver/setup/commit/fcb3d7715298c2ed7956ad5409cbfed2b45080bc)) by @Row0902
+- **version**: support SemVer ranges, authenticated downloads, and English logs in [#19](https://github.com/cutver/setup/pull/19) ([66eb35a](https://github.com/cutver/setup/commit/66eb35abfa2de287791da393a8d273d25a56448b)) by @Row0902
+
+### 📚 Documentation
+- **release**: add v1.5.0 release notes and compatibility declaration in [#22](https://github.com/cutver/setup/pull/22) ([3e8ccb4](https://github.com/cutver/setup/commit/3e8ccb407c69547f0ba72ca53d273dbedc434c44)) by @Row0902
+- **brand**: align README mark and badges with Larimar palette in [#14](https://github.com/cutver/setup/pull/14) ([fa1d0fd](https://github.com/cutver/setup/commit/fa1d0fdff558f2c070b4da6cb54040a567b38e2e)) by @Row0902
+
+### 👥 Contributors
+- @Row0902
+
+
+---
+**Full Changelog**: https://github.com/cutver/setup/compare/v1.4.2...v1.5.0 • *CI Build #7*
 ## [v1.4.2] - 2026-12-17
 ### 📚 Documentation
 - **setup**: align README facade, cutver.toml, and release workflow with Cutver 2.2 ([325c2b5](https://github.com/cutver/setup/commit/325c2b55da780ec70d47c6b9c361f50610b23370)) by @Row0902

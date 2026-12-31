@@ -143,6 +143,15 @@ describe('el gate de CI puede correr', () => {
         // Push y dispatch manual arrancan desde una ref confiable; un PR, nunca.
         assert.match(job, /if: github\.event_name != 'pull_request'/);
     });
+
+    it('omite el gate en el push concurrente de merge de release para evitar falso positivo de tag', () => {
+        const job = blockOf(ciWorkflow(), '  doctor:', /\n  [a-z-]+:\n/);
+
+        assert.ok(
+            job.includes("startsWith(github.event.head_commit.message, 'chore(release):')"),
+            'el gate debe omitir commits chore(release): porque Release PR crea el tag en paralelo'
+        );
+    });
 });
 
 describe('cutver.toml declara lo que el workflow asume', () => {

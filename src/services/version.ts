@@ -18,22 +18,33 @@ export interface GitHubRelease {
     readonly prerelease?: boolean;
 }
 
+export interface ResolvedRelease {
+    readonly version: string;
+    readonly tag: string;
+}
+
 export type VersionSpec =
     | { readonly kind: 'latest' }
-    | { readonly kind: 'exact'; readonly version: string }
+    | { readonly kind: 'exact'; readonly version: string; readonly tag?: string }
     | { readonly kind: 'major'; readonly major: number }
     | { readonly kind: 'minor'; readonly major: number; readonly minor: number }
     | { readonly kind: 'caret'; readonly major: number; readonly minor: number; readonly patch: number | undefined };
 
-const SUPPORTED_FORMATS = '"latest", exact (e.g. "2.3.0", "v2.3.0"), major ("2", "2.x", "v2"), minor ("2.3", "2.3.x"), or caret ("^2.3", "^2.3.0")';
+const SUPPORTED_FORMATS = '"latest", exact (e.g. "2.3.0", "v2.3.0", "cutver-v2.5.0-rc.1"), major ("2", "2.x", "v2"), minor ("2.3", "2.3.x"), or caret ("^2.3", "^2.3.0")';
 
-const STABLE_SEMVER_PATTERN = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/i;
-const EXACT_SEMVER_PATTERN = /^v?((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)$/i;
+const NAMESPACE_PREFIX_PATTERN = /^(?:[a-z0-9][a-z0-9_-]*-)?v/i;
+const STABLE_SEMVER_PATTERN = /^(?:[a-z0-9][a-z0-9_-]*-)?v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/i;
+const EXACT_SEMVER_PATTERN = /^([a-z0-9][a-z0-9_-]*-)?v?((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)$/i;
 const MAJOR_SPEC_PATTERN = /^v?(0|[1-9]\d*)(?:\.x)?$/i;
 const MINOR_SPEC_PATTERN = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)(?:\.x)?$/i;
 const CARET_SPEC_PATTERN = /^\^v?(0|[1-9]\d*)\.(0|[1-9]\d*)(?:\.(0|[1-9]\d*))?$/i;
 
-/** Parses a stable `MAJOR.MINOR.PATCH` release tag (with optional leading `v`). */
+/** Strips an optional `<package>-v` or `v` tag prefix to recover bare SemVer. */
+export function stripTagPrefix(tag: string): string {
+    return tag.trim().replace(NAMESPACE_PREFIX_PATTERN, '');
+}
+
+/** Parses a stable `MAJOR.MINOR.PATCH` release tag (with optional `<pkg>-v` or `v` prefix). */
 export function parseSemVer(raw: string): SemVer | undefined {
     const trimmed = raw.trim();
     const match = STABLE_SEMVER_PATTERN.exec(trimmed);
@@ -71,8 +82,10 @@ export function parseVersionSpec(raw: string): VersionSpec {
     }
 
     const exactMatch = EXACT_SEMVER_PATTERN.exec(trimmed);
-    if (exactMatch && exactMatch[1] !== undefined) {
-        return { kind: 'exact', version: exactMatch[1] };
+    if (exactMatch && exactMatch[2] !== undefined) {
+        return exactMatch[1] !== undefined
+            ? { kind: 'exact', version: exactMatch[2], tag: trimmed }
+            : { kind: 'exact', version: exactMatch[2] };
     }
 
     const majorMatch = MAJOR_SPEC_PATTERN.exec(trimmed);
@@ -115,11 +128,14 @@ export function matchesVersionSpec(version: SemVer, spec: VersionSpec): boolean 
 }
 
 /**
- * Selects the highest stable SemVer tag matching `spec`, ignoring drafts,
- * prereleases, and non-SemVer tags.
+ * Selects the highest stable SemVer release entry matching `spec`, preserving
+ * the exact GitHub `tag_name`.
  */
-export function selectMatchingRelease(releases: readonly GitHubRelease[], spec: VersionSpec): string | undefined {
-    let best: SemVer | undefined;
+export function selectMatchingReleaseEntry(
+    releases: readonly GitHubRelease[],
+    spec: VersionSpec
+): ResolvedRelease | undefined {
+    let best: { parsed: SemVer; tag: string } | undefined;
 
     for (const release of releases) {
         if (release.draft || release.prerelease) {
@@ -131,12 +147,20 @@ export function selectMatchingRelease(releases: readonly GitHubRelease[], spec: 
             continue;
         }
 
-        if (!best || compareSemVer(parsed, best) > 0) {
-            best = parsed;
+        if (!best || compareSemVer(parsed, best.parsed) > 0) {
+            best = { parsed, tag: release.tag_name.trim() };
         }
     }
 
-    return best?.raw;
+    return best ? { version: best.parsed.raw, tag: best.tag } : undefined;
+}
+
+/**
+ * Selects the highest stable SemVer version matching `spec`, ignoring drafts,
+ * prereleases, and non-SemVer tags.
+ */
+export function selectMatchingRelease(releases: readonly GitHubRelease[], spec: VersionSpec): string | undefined {
+    return selectMatchingReleaseEntry(releases, spec)?.version;
 }
 
 /** Formats the `Authorization` header value for GitHub requests, if a token is set. */

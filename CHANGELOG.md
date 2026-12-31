@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 Format based on [Keep a Changelog](https://keepachangelog.com).
 
+## [v1.6.0] - 2026-12-31
+### 🚀 Features & Enhancements
+- **version**: support namespaced package release tags in [#23](https://github.com/cutver/setup/pull/23) ([6d57954](https://github.com/cutver/setup/commit/6d579545b384a09ed7fa2f6221a05b323846df45)) by @Row0902
+
+### 👥 Contributors
+- @Row0902
+
+
+---
+**Full Changelog**: https://github.com/cutver/setup/compare/v1.5.0...v1.6.0 • *CI Build #9*
 ## [v1.5.0] - 2026-12-30
 ### 🚀 Features & Enhancements
 - **security**: add opt-in Cosign bundle verification for SHA256SUMS in [#21](https://github.com/cutver/setup/pull/21) ([a076aba](https://github.com/cutver/setup/commit/a076aba5f18989a57665b4ac343dd2c5f20f8fdc)) by @Row0902

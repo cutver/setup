@@ -148,7 +148,7 @@ describe('el gate de CI puede correr', () => {
         const job = blockOf(ciWorkflow(), '  doctor:', /\n  [a-z-]+:\n/);
 
         assert.ok(
-            job.includes("startsWith(github.event.head_commit.message, 'chore(release): ')"),
+            job.includes("startsWith(github.event.head_commit.message, 'chore(release):')"),
             'el gate debe omitir commits chore(release): porque Release PR crea el tag en paralelo'
         );
     });

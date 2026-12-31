@@ -34,7 +34,7 @@ jobs:
     # Also skip push runs for `chore(release): ` merge commits: Release PR runs concurrently
     # on that push and creates the Git tag in Phase B seconds after checkout, which causes
     # the changelog drift check to report the new section as an orphan tag.
-    if: github.event_name != 'pull_request' && !(github.event_name == 'push' && startsWith(github.event.head_commit.message, 'chore(release): '))
+    if: github.event_name != 'pull_request' && !(github.event_name == 'push' && startsWith(github.event.head_commit.message, 'chore(release):'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

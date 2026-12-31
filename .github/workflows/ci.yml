@@ -31,7 +31,10 @@ jobs:
     # with the token in scope would hand the token to whoever wrote the PR. Push and manual
     # dispatch both start from a trusted ref, and the latter exists because a dropped push
     # event otherwise leaves this gate unexercised until the next merge touches main.
-    if: github.event_name != 'pull_request'
+    # Also skip push runs for `chore(release): ` merge commits: Release PR runs concurrently
+    # on that push and creates the Git tag in Phase B seconds after checkout, which causes
+    # the changelog drift check to report the new section as an orphan tag.
+    if: github.event_name != 'pull_request' && !(github.event_name == 'push' && startsWith(github.event.head_commit.message, 'chore(release): '))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -40,7 +43,7 @@ jobs:
       # Pinned by commit SHA rather than the floating `@v1` tag: a tag can be moved under
       # us, while the commit is the only stable identity, so this records exactly which
       # installer the changelog gate ran.
-      - uses: cutver/setup@f5750f14d73e8b98fd94227ea1ef631493504616
+      - uses: cutver/setup@886b52ae9acfc2d2ccd7e6501e7b01f3b38d9fb6
         with:
           # The plugin-enabled build. `github-publish` is a WebAssembly plugin and cutver
           # fails closed on a lean binary, which would make this gate red on every run.

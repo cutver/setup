@@ -403,4 +403,45 @@ describe('CutverInstaller: Cosign signature verification', () => {
             await assert.rejects(() => access(capturedTempDir));
         });
     });
+
+    it('downloads assets and checksums from namespaced release tags using bare version filenames', async () => {
+        await withTempDir(async (root) => {
+            const rcVersion = '2.5.0-rc.1';
+            const rcTag = `cutver-v${rcVersion}`;
+            const archiveContent = 'rc-archive';
+            const archivePath = join(root, 'rc.tar.gz');
+            await writeFile(archivePath, archiveContent);
+            const assetName = `cutver-plugins-${rcVersion}-linux-x86_64.tar.gz`;
+            const checksums = `${sha256Hex(archiveContent)}  ${assetName}\n`;
+
+            const extractDir = join(root, 'extracted-rc');
+            const strategy = new FakeStrategy(extractDir, { includeMcp: true });
+            const installer = new CutverInstaller('cutver', 'cutver', strategy);
+            let downloadUrl = '';
+            (installer as unknown as InstallerSeams).downloadArchive = async (url: string) => {
+                downloadUrl = url;
+                return archivePath;
+            };
+
+            const fetchedUrls: string[] = [];
+            await withMockFetch(
+                async (input) => {
+                    fetchedUrls.push(String(input));
+                    return new Response(checksums, { status: 200 });
+                },
+                async () => {
+                    const result = await installer.install(rcTag, undefined, false, true, true, false);
+                    assert.equal(result.version, rcVersion);
+                }
+            );
+
+            assert.equal(
+                downloadUrl,
+                `https://github.com/cutver/cutver/releases/download/${rcTag}/${assetName}`
+            );
+            assert.deepEqual(fetchedUrls, [
+                `https://github.com/cutver/cutver/releases/download/${rcTag}/SHA256SUMS`
+            ]);
+        });
+    });
 });

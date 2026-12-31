@@ -27,8 +27,10 @@ import {
     buildAuthHeader,
     buildGitHubHeaders,
     parseVersionSpec,
-    selectMatchingRelease,
+    selectMatchingReleaseEntry,
+    stripTagPrefix,
     type GitHubRelease,
+    type ResolvedRelease,
     type VersionSpec
 } from '#services/version';
 
@@ -50,7 +52,7 @@ export class CutverInstaller {
         this.strategy = strategy;
     }
 
-    async resolveLatestVersion(token?: string, bypassCache = false): Promise<string> {
+    async resolveLatestRelease(token?: string, bypassCache = false): Promise<ResolvedRelease> {
         const headers = buildGitHubHeaders(token, bypassCache);
         const url = bypassCache
             ? `https://api.github.com/repos/${this.repoOwner}/${this.repoName}/releases/latest?_ts=${Date.now()}`
@@ -63,21 +65,30 @@ export class CutverInstaller {
         }
 
         const data = (await response.json()) as { tag_name: string };
-        return data.tag_name.trim().replace(/^v/i, '');
+        const tag = data.tag_name.trim();
+        return { version: stripTagPrefix(tag), tag };
     }
 
-    async resolveVersion(requestedVersion: string, token?: string, bypassCache = false): Promise<string> {
+    async resolveLatestVersion(token?: string, bypassCache = false): Promise<string> {
+        return (await this.resolveLatestRelease(token, bypassCache)).version;
+    }
+
+    async resolveRelease(requestedVersion: string, token?: string, bypassCache = false): Promise<ResolvedRelease> {
         const spec = parseVersionSpec(requestedVersion);
 
         if (spec.kind === 'exact') {
-            return spec.version;
+            return { version: spec.version, tag: spec.tag ?? `v${spec.version}` };
         }
 
         if (spec.kind === 'latest') {
-            return await this.resolveLatestVersion(token, bypassCache);
+            return await this.resolveLatestRelease(token, bypassCache);
         }
 
         return await this.resolveVersionRange(requestedVersion, spec, token, bypassCache);
+    }
+
+    async resolveVersion(requestedVersion: string, token?: string, bypassCache = false): Promise<string> {
+        return (await this.resolveRelease(requestedVersion, token, bypassCache)).version;
     }
 
     async install(
@@ -92,12 +103,12 @@ export class CutverInstaller {
             throw new Error(signatureRequiresChecksumMessage());
         }
 
-        const version = await this.resolveVersion(requestedVersion, token, !useCache);
+        const { version, tag } = await this.resolveRelease(requestedVersion, token, !useCache);
 
         const toolName = plugins ? 'cutver-plugins' : 'cutver';
         const prefix = plugins ? 'cutver-plugins' : 'cutver';
 
-        core.info(`Resolved ${toolName} version: v${version}`);
+        core.info(`Resolved ${toolName} version: ${tag}`);
 
         if (useCache) {
             let toolDirectory = tc.find(toolName, version, this.strategy.slug);
@@ -115,7 +126,7 @@ export class CutverInstaller {
         }
 
         const primaryAssetName = this.strategy.getAssetFileName(version, false, plugins);
-        const primaryUrl = `https://github.com/${this.repoOwner}/${this.repoName}/releases/download/v${version}/${primaryAssetName}`;
+        const primaryUrl = `https://github.com/${this.repoOwner}/${this.repoName}/releases/download/${tag}/${primaryAssetName}`;
 
         let archivePath: string;
         let downloadedAssetName = primaryAssetName;
@@ -125,7 +136,7 @@ export class CutverInstaller {
         } catch (error) {
             if (this.strategy.legacyTarget) {
                 const legacyAssetName = this.strategy.getAssetFileName(version, true, plugins);
-                const legacyUrl = `https://github.com/${this.repoOwner}/${this.repoName}/releases/download/v${version}/${legacyAssetName}`;
+                const legacyUrl = `https://github.com/${this.repoOwner}/${this.repoName}/releases/download/${tag}/${legacyAssetName}`;
                 core.warning(`Primary asset download failed (${primaryAssetName}). Trying legacy fallback: ${legacyUrl}`);
                 archivePath = await this.downloadArchive(legacyUrl, token);
                 downloadedAssetName = legacyAssetName;
@@ -135,7 +146,7 @@ export class CutverInstaller {
         }
 
         if (shouldVerifyChecksum(verifyChecksum)) {
-            await this.verifyArchiveChecksum(version, downloadedAssetName, archivePath, token, verifySignature);
+            await this.verifyArchiveChecksum(version, downloadedAssetName, archivePath, token, verifySignature, tag);
         } else {
             core.warning('SHA-256 integrity verification skipped (verify-checksum=false).');
         }
@@ -182,7 +193,7 @@ export class CutverInstaller {
         return { path: toolDirectory, version, ...binaries };
     }
 
-    private async resolveVersionRange(requestedVersion: string, spec: VersionSpec, token?: string, bypassCache = false): Promise<string> {
+    private async resolveVersionRange(requestedVersion: string, spec: VersionSpec, token?: string, bypassCache = false): Promise<ResolvedRelease> {
         const headers = buildGitHubHeaders(token, bypassCache);
         const url = bypassCache
             ? `https://api.github.com/repos/${this.repoOwner}/${this.repoName}/releases?per_page=100&_ts=${Date.now()}`
@@ -194,7 +205,7 @@ export class CutverInstaller {
         }
 
         const releases = (await response.json()) as GitHubRelease[];
-        const matched = selectMatchingRelease(releases, spec);
+        const matched = selectMatchingReleaseEntry(releases, spec);
         if (!matched) {
             throw new Error(`No stable release found in ${this.repoOwner}/${this.repoName} matching version spec "${requestedVersion.trim()}".`);
         }
@@ -237,9 +248,10 @@ export class CutverInstaller {
         assetName: string,
         archivePath: string,
         token?: string,
-        verifySignature = false
+        verifySignature = false,
+        tag = `v${version}`
     ): Promise<void> {
-        const checksumUrl = `https://github.com/${this.repoOwner}/${this.repoName}/releases/download/v${version}/${CHECKSUM_ASSET_NAME}`;
+        const checksumUrl = `https://github.com/${this.repoOwner}/${this.repoName}/releases/download/${tag}/${CHECKSUM_ASSET_NAME}`;
         const headers = buildGitHubHeaders(token);
 
         core.info(`Downloading checksums from: ${checksumUrl}`);
@@ -251,7 +263,7 @@ export class CutverInstaller {
         const checksumContent = await response.text();
 
         if (verifySignature) {
-            const bundleUrl = `https://github.com/${this.repoOwner}/${this.repoName}/releases/download/v${version}/${BUNDLE_ASSET_NAME}`;
+            const bundleUrl = `https://github.com/${this.repoOwner}/${this.repoName}/releases/download/${tag}/${BUNDLE_ASSET_NAME}`;
             core.info(`Downloading signature bundle from: ${bundleUrl}`);
             const bundleResponse = await fetch(bundleUrl, { headers });
             if (!bundleResponse.ok) {

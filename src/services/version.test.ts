@@ -339,4 +339,14 @@ describe('CutverInstaller version resolution', () => {
             }
         ]);
     });
+
+    it('parses and resolves namespaced package tags like cutver-v2.5.0-rc.1', () => {
+        assert.deepEqual(parseSemVer('cutver-v2.5.0'), { major: 2, minor: 5, patch: 0, raw: '2.5.0' });
+        assert.deepEqual(parseVersionSpec('cutver-v2.5.0-rc.1'), {
+            kind: 'exact',
+            version: '2.5.0-rc.1',
+            tag: 'cutver-v2.5.0-rc.1'
+        });
+        assert.equal(selectMatchingRelease([release('cutver-v2.5.0')], parseVersionSpec('2.x')), '2.5.0');
+    });
 });
